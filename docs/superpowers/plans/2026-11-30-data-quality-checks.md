@@ -120,7 +120,7 @@ function in `status.py` with an injected clock, exposed through
 - Fixture build has zero warnings from these two tests.
 - Mutation on a scratch fixture warehouse: set the judged hour to 108 of 120
   fresh successes, expect the coverage test to pass at exactly 0.9; set 107,
-  expect fail. Mark 19 of 382 attempts stale on the latest date, expect pass;
+  expect fail. Mark 1 fetch attempt stale on the latest date, expect pass;
   20 expect fail. A synthetic 20 attempt day with 1 stale passes at exactly
   0.05; 2 stale fails.
 - `uv run ruff check`, `uv run ruff format --check`, `uv run pytest`.
@@ -195,11 +195,11 @@ function in `status.py` with an injected clock, exposed through
 **Verification:**
 - Fixture build passes all existing nodes plus the new test, at WARN=0.
 - The prior-week fixture hour is compared and the ratio is 1.
-- Mutation: prior 200 over current 120 passes at exactly 0.6; prior 201 fails.
-  Current 140 over prior 100 passes at exactly 1.4; prior 99 fails. Remove
-  current hour vehicle position rows, expect fail; remove the prior week,
-  expect skip. Add a failed attempt after the last success, keep the judged
-  hour below 0.9, and expect coverage to fail because the clock advanced.
+- Mutation: synthetic hours of 60 current over 100 prior pass at exactly 0.6;
+  59 fails. 140 over 100 passes at exactly 1.4; 141 fails. Remove current
+  hour vehicle position rows, expect fail; remove the prior week, expect skip.
+  Add a failed attempt after the last success, keep the judged hour below 0.9,
+  and expect coverage to fail because the clock advanced.
 - Ruff, format, pytest.
 
 ---

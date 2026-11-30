@@ -282,19 +282,21 @@ nothing reads would be a trap.
     newer failure that must not hide an older success, no log, no success;
   - coverage: 108 of 120 in the judged hour pass at exactly 0.9, 107 of 120
     fail; the open hour is excluded; no window rows fail;
-  - stale share: 19 of 382 attempts pass at 0.0497, 20 fail at 0.0524; a
-    synthetic 20 attempt day with 1 stale passes at exactly 0.05 and with 2
-    stale fails; a day with no attempts fails;
-  - trip match: 1 unmatched of 12 fails; 1 unmatched of 20 passes at exactly
-    0.05; 2 unmatched of 20 fails; `ADDED` and null keys are excluded; a
-    dropped static trip fails; no scheduled observed trips fails;
+  - stale share: the fixture passes with zero stale; a synthetic day with 20
+    attempts and 1 stale passes at exactly 0.05, and 2 stale fails; a latest
+    date with no attempts for a feed fails;
+  - trip match: 1 unmatched of 12 fails at the default 0.95; with
+    `min_trip_match_rate` set to 0.9167 the same 1 of 12 passes at the exact
+    boundary, and 0.9166 fails; `ADDED` and null keys are excluded; a dropped
+    static trip fails; no scheduled observed trips fails;
   - uncertainty: every latest-date crossing at 45 passes, at 46 fails; no
     crossings with observed trips fails; no observed trips returns no rows;
-  - row volume: ratio 1 passes on the fixture; prior 200 of current 120 passes
-    at exactly 0.6, prior 201 fails; current 140 over prior 100 passes at
-    exactly 1.4, prior 99 fails; a missing current hour fails; a missing prior
-    hour skips; a failed attempt after the last success advances the clock,
-    closes the next hour and makes its coverage failure visible.
+  - row volume: ratio 1 passes on the fixture; a synthetic prior hour of 100
+    silver rows against a current hour of 60 passes at exactly 0.6, and 59
+    fails; 140 against 100 passes at exactly 1.4, and 141 fails; a missing
+    current hour fails; a missing prior hour skips; a failed attempt after the
+    last success advances the clock, closes the next hour and makes its
+    coverage failure visible.
 - The harness runs the tests against a copied warehouse; it does not rebuild
   dbt models for each case. The fixture build itself is not repeated.
 - The known-value fixture test keeps its current role: it checks mart values,
