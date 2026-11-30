@@ -217,8 +217,8 @@ function in `status.py` with an injected clock, exposed through
 - Add a read-only freshness check for `VehiclePositions`.
 - Newest successful attempt: outcome in `written`, `duplicate`, `unchanged`,
   and `stale` not true.
-- Fail when `now - newest_success > feed_freshness_s` (300 seconds).
-  Exactly 300 passes; 301 fails. No successful attempt fails.
+- Fail when `now - newest_success > 300` seconds. Exactly 300 passes; 301
+  fails. No successful attempt fails.
 - `mbta-status --check` prints one line for `VehiclePositions` with its age,
   marks it stale, and exits 1 when it is stale or missing. Without `--check`,
   output is unchanged.
