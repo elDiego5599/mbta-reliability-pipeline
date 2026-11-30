@@ -40,4 +40,4 @@ jobs:
           DBT_PROFILES_DIR: .
           MBTA_DATA_DIR: ${{ runner.temp }}/fixture
           MBTA_WAREHOUSE: ${{ runner.temp }}/fixture/warehouse.duckdb
-        run: uv run dbt build --vars '{fixture_build: true}'
+        run: 'uv run dbt build --vars "{fixture_build: true}"'
