@@ -297,8 +297,10 @@ nothing reads would be a trap.
     current hour fails; a missing prior hour skips; a failed attempt after the
     last success advances the clock, closes the next hour and makes its
     coverage failure visible.
-- The harness runs the tests against a copied warehouse; it does not rebuild
-  dbt models for each case. The fixture build itself is not repeated.
+- The harness runs the tests against a copied warehouse. It rebuilds only
+  `stg_fetch_log` in the copy when a case changes the fetch log, because that
+  view stores its absolute source path at build time. It does not rebuild the
+  other models or repeat the fixture build.
 - The known-value fixture test keeps its current role: it checks mart values,
   not ingestion health.
 

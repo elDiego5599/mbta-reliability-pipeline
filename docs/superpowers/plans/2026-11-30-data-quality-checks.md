@@ -241,9 +241,13 @@ function in `status.py` with an injected clock, exposed through
 - Refuse to run unless the data directory resolves under the system temp
   directory or `.briefs/`.
 - Copy the fixture tree and warehouse once per case; never write to the source
-  fixture. Run only the selected singular test against the copy.
+  fixture. Run only the selected singular test against the copy. Rebuild only
+  `stg_fetch_log` in the copy when the case changes the fetch log, because the
+  view stores its absolute source path at build time.
 - Cover every boundary in the Review Focus section and the skip conditions,
   using the counts written in the design's testing section.
+- Run each case with `dbt test --warn-error`, so a warning test that returns
+  rows exits non zero and the harness can assert pass and fail by exit code.
 - Keep the whole harness under 60 seconds and print one line per case.
 - No new Python dependency. `duckdb` is already installed through dbt-duckdb.
 
