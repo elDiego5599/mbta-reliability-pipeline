@@ -27,6 +27,12 @@ vars:
   max_segment_speed_kmh: 100
   max_frequent_headway_s: 900
   min_hour_coverage: 0.9
+  quality_window_hours: 24
+  max_stale_share: 0.05
+  volume_lookback_days: 7
+  max_volume_deviation: 0.4
+  min_trip_match_rate: 0.95
+  max_crossing_uncertainty_p90_s: 45
   min_headways_per_hour: 4
   bunching_ratio: 0.25
   gapping_ratio: 1.5
