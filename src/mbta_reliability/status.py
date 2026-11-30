@@ -30,6 +30,12 @@ class HourCoverage:
     silver: dict[str, bool]
 
 
+@dataclass(frozen=True)
+class Freshness:
+    age_s: float | None
+    ok: bool
+
+
 def _utcnow() -> datetime:
     return datetime.now(UTC)
 
@@ -74,6 +80,47 @@ def last_fetches(data_dir: Path) -> dict[str, dict | None]:
                     if feed in latest and (latest[feed] is None or at > latest[feed]["attempt_at"]):
                         latest[feed] = row
     return latest
+
+
+def freshness(data_dir: Path, now: datetime) -> Freshness:
+    """Whether VehiclePositions has a successful, non-stale fetch within five minutes."""
+    root = Path(data_dir) / "fetch_log"
+    newest: float | None = None
+    if root.is_dir():
+        days = sorted((p for p in root.glob("date=*") if p.is_dir()), reverse=True)
+        for day in days[:FETCH_LOG_DAYS]:
+            for path in day.glob("*.jsonl"):
+                try:
+                    lines = path.open()
+                except OSError:
+                    continue
+                with lines:
+                    for line in lines:
+                        try:
+                            row = json.loads(line)
+                            if row.get("feed") != "VehiclePositions":
+                                continue
+                            if row.get("outcome") not in ("written", "duplicate", "unchanged"):
+                                continue
+                            if row.get("stale"):
+                                continue
+                            at = float(row["attempt_at"])
+                        except (ValueError, KeyError, TypeError):
+                            continue
+                        if newest is None or at > newest:
+                            newest = at
+    if newest is None:
+        return Freshness(age_s=None, ok=False)
+    age = now.timestamp() - newest
+    return Freshness(age_s=age, ok=age <= 300)
+
+
+def render_freshness(result: Freshness) -> str:
+    """Render the one-line VehiclePositions freshness check."""
+    if result.age_s is None:
+        return "VehiclePositions never fetched"
+    state = "fresh" if result.ok else "stale"
+    return f"VehiclePositions {format_age(result.age_s)} {state}"
 
 
 def _count_snapshots(hour_dir: Path) -> int:
@@ -175,7 +222,12 @@ def render(data_dir: Path, now: datetime) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
+    parser.add_argument("--check", action="store_true", help="check VehiclePositions freshness")
     args = parser.parse_args(argv)
+    if args.check:
+        result = freshness(args.data_dir, _utcnow())
+        print(render_freshness(result))
+        return 0 if result.ok else 1
     if not args.data_dir.is_dir():
         print(f"no data directory at {args.data_dir}", file=sys.stderr)
         return 2

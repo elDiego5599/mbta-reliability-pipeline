@@ -8,9 +8,11 @@ from mbta_reliability.status import (
     coverage,
     disk_use,
     format_age,
+    freshness,
     last_fetches,
     main,
     render,
+    render_freshness,
 )
 
 NOW = datetime(2026, 11, 25, 16, 35, tzinfo=UTC)
@@ -81,6 +83,56 @@ def test_last_fetches_skips_unreadable_lines(tmp_path):
 
 def test_last_fetches_without_a_fetch_log(tmp_path):
     assert last_fetches(tmp_path) == {VP: None, TU: None, AL: None}
+
+
+def test_freshness_at_ten_seconds(tmp_path):
+    t = NOW.timestamp()
+    _log(tmp_path, "2026-11-25", [_row(VP, t - 10)])
+    result = freshness(tmp_path, NOW)
+    assert result.age_s == 10
+    assert result.ok
+
+
+def test_freshness_at_exactly_300_seconds(tmp_path):
+    t = NOW.timestamp()
+    _log(tmp_path, "2026-11-25", [_row(VP, t - 300)])
+    assert freshness(tmp_path, NOW) == status.Freshness(age_s=300, ok=True)
+
+
+def test_freshness_at_301_seconds(tmp_path):
+    t = NOW.timestamp()
+    _log(tmp_path, "2026-11-25", [_row(VP, t - 301)])
+    assert freshness(tmp_path, NOW) == status.Freshness(age_s=301, ok=False)
+
+
+def test_newer_failed_attempt_does_not_hide_older_success(tmp_path):
+    t = NOW.timestamp()
+    _log(tmp_path, "2026-11-25", [_row(VP, t - 30), _row(VP, t - 5, "failed")])
+    assert freshness(tmp_path, NOW) == status.Freshness(age_s=30, ok=True)
+
+
+def test_stale_successful_attempt_is_not_a_fresh_success(tmp_path):
+    t = NOW.timestamp()
+    stale = _row(VP, t - 10)
+    stale["stale"] = True
+    _log(tmp_path, "2026-11-25", [stale])
+    assert freshness(tmp_path, NOW) == status.Freshness(age_s=None, ok=False)
+
+
+def test_freshness_with_no_data_directory(tmp_path):
+    assert freshness(tmp_path / "missing", NOW) == status.Freshness(age_s=None, ok=False)
+
+
+def test_freshness_with_no_successful_row(tmp_path):
+    t = NOW.timestamp()
+    _log(tmp_path, "2026-11-25", [_row(VP, t - 10, "failed")])
+    assert freshness(tmp_path, NOW) == status.Freshness(age_s=None, ok=False)
+
+
+def test_render_freshness_never_fetched():
+    assert (
+        render_freshness(status.Freshness(age_s=None, ok=False)) == "VehiclePositions never fetched"
+    )
 
 
 def test_coverage_counts_snapshots_and_silver_per_hour(tmp_path):
@@ -167,3 +219,36 @@ def test_main_prints_the_report(tmp_path, capsys, monkeypatch):
 def test_main_rejects_a_missing_data_dir(tmp_path, capsys):
     assert main(["--data-dir", str(tmp_path / "nope")]) == 2
     assert "no data directory" in capsys.readouterr().err
+
+
+def test_main_check_returns_zero_for_fresh_row(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(status, "_utcnow", lambda: NOW)
+    t = NOW.timestamp()
+    _log(tmp_path, "2026-11-25", [_row(VP, t - 10)])
+    assert main(["--data-dir", str(tmp_path), "--check"]) == 0
+    assert capsys.readouterr().out.strip() == "VehiclePositions 10s fresh"
+
+
+def test_main_check_returns_one_for_stale_row(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(status, "_utcnow", lambda: NOW)
+    t = NOW.timestamp()
+    _log(tmp_path, "2026-11-25", [_row(VP, t - 301)])
+    assert main(["--data-dir", str(tmp_path), "--check"]) == 1
+    assert capsys.readouterr().out.strip() == "VehiclePositions 5m 1s stale"
+
+
+def test_main_check_returns_one_with_no_log(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(status, "_utcnow", lambda: NOW)
+    assert main(["--data-dir", str(tmp_path), "--check"]) == 1
+    assert capsys.readouterr().out.strip() == "VehiclePositions never fetched"
+
+
+def test_main_without_check_keeps_normal_report_on_fresh_data(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(status, "_utcnow", lambda: NOW)
+    t = NOW.timestamp()
+    _log(tmp_path, "2026-11-25", [_row(VP, t - 10)])
+    assert main(["--data-dir", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert "Last fetch" in out
+    assert "Coverage 2026-11-25" in out
+    assert "VehiclePositions" in out
