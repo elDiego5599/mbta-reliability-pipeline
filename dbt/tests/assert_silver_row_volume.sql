@@ -86,7 +86,7 @@ spine as (
         clock_bounds.closed_hour_start - 3600,
         3600
     ) as hour_start(hour_start_ts)
-),
+)
 
 select
     spine.feed,

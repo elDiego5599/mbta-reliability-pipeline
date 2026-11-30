@@ -41,3 +41,8 @@ jobs:
           MBTA_DATA_DIR: ${{ runner.temp }}/fixture
           MBTA_WAREHOUSE: ${{ runner.temp }}/fixture/warehouse.duckdb
         run: 'uv run dbt build --vars "{fixture_build: true}"'
+      - name: Data quality check mutations
+        env:
+          MBTA_DATA_DIR: ${{ runner.temp }}/fixture
+          MBTA_WAREHOUSE: ${{ runner.temp }}/fixture/warehouse.duckdb
+        run: uv run python tests/dbt_quality_checks.py
