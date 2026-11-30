@@ -11,6 +11,8 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,7 +31,9 @@ jobs:
           MBTA_WAREHOUSE: ${{ runner.temp }}/unit.duckdb
         run: uv run dbt test --select "test_type:unit"
       - name: Generate the dbt fixture
-        run: uv run python tests/dbt_fixture.py "$RUNNER_TEMP/fixture"
+        env:
+          FIXTURE_DIR: ${{ runner.temp }}/fixture
+        run: uv run python tests/dbt_fixture.py "$FIXTURE_DIR"
       - name: dbt build on the fixture
         working-directory: dbt
         env:
