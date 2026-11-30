@@ -154,10 +154,11 @@ function in `status.py` with an injected clock, exposed through
 
 **Verification:**
 - Fixture: trip match 12 of 12, uncertainty p90 30, no warnings.
-- Mutation: delete one static fixture trip, expect trip match fail; 1 unmatched
-  of 20 synthetic rows passes at exactly 0.05, 2 fail; an `ADDED` observed trip
-  is excluded; delete all latest-date crossings, expect uncertainty fail; set
-  every latest-date crossing uncertainty to 45, expect pass; 46, expect fail.
+- Mutation: delete one static fixture trip, expect trip match fail; an `ADDED`
+  and a null-key observed row are excluded and keep it passing; delete all
+  latest-date crossings, expect uncertainty fail; set every latest-date
+  crossing uncertainty to 45, expect pass; 46, expect fail; delete all vehicle
+  positions, expect uncertainty to skip.
 - Ruff, format, pytest.
 
 ---
@@ -186,8 +187,9 @@ function in `status.py` with an injected clock, exposed through
 **Fixture change:**
 - Generate vehicle position snapshots for the hour 7 days before the 12:00Z
   fixture hour, using the normal `write_snapshot` and `compact_hour` writers.
-- Use a service date and trip start times 7 days earlier, so the prior rows
-  do not enter the latest service date, trip match or crossings.
+- Use a service date and trip start times 7 days earlier, and a route id that
+  is not in the static fixture, so the prior rows do not enter the latest
+  service date, trip match, crossings, or the service-date warning.
 - Do not write fetch log rows for the prior hour.
 - Keep the fixture deterministic, free of real data, and under one extra
   second.
@@ -246,8 +248,9 @@ function in `status.py` with an injected clock, exposed through
   view stores its absolute source path at build time.
 - Cover every boundary in the Review Focus section and the skip conditions,
   using the counts written in the design's testing section.
-- Run each case with `dbt test --warn-error`, so a warning test that returns
-  rows exits non zero and the harness can assert pass and fail by exit code.
+- Run each case with `dbt test --warn-error --no-partial-parse`, so a warning
+  test that returns rows exits non zero and the source path is re-read from
+  the environment, not a cached manifest.
 - Keep the whole harness under 60 seconds and print one line per case.
 - No new Python dependency. `duckdb` is already installed through dbt-duckdb.
 

@@ -193,8 +193,10 @@ missing input cannot hide behind an empty result.
 - The fixture gains one vehicle position hour exactly 7 days before the
   current window, written through the normal writers. That gives the check a
   prior count to compare and lets the mutation test prove the failure path.
-  The extra rows use a service date 7 days earlier, so they stay outside the
-  latest service date and do not change the mart known values.
+  The extra rows use a service date 7 days earlier and a route that is not in
+  the static fixture, so they stay outside the latest service date, trip match,
+  crossings and the service-date warning, and do not change the mart known
+  values.
 - One row per feed, hour and both counts.
 
 ### 5. Trip match rate
@@ -285,10 +287,11 @@ nothing reads would be a trap.
   - stale share: the fixture passes with zero stale; a synthetic day with 20
     attempts and 1 stale passes at exactly 0.05, and 2 stale fails; a latest
     date with no attempts for a feed fails;
-  - trip match: 1 unmatched of 12 fails at the default 0.95; with
-    `min_trip_match_rate` set to 0.9167 the same 1 of 12 passes at the exact
-    boundary, and 0.9166 fails; `ADDED` and null keys are excluded; a dropped
-    static trip fails; no scheduled observed trips fails;
+  - trip match: 1 unmatched of 12 fails at the default 0.95; the same data
+    with 0 unmatched passes; `ADDED` and null keys are excluded; a dropped
+    static trip fails; no scheduled observed trips fails. The fixture has only
+    12 trips, so the exact 0.95 point is not representable without synthetic
+    static rows and is not tested;
   - uncertainty: every latest-date crossing at 45 passes, at 46 fails; no
     crossings with observed trips fails; no observed trips returns no rows;
   - row volume: ratio 1 passes on the fixture; a synthetic prior hour of 100
