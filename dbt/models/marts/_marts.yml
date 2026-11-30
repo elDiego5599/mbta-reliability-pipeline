@@ -4,6 +4,12 @@ models:
   - name: dim_routes
     description: One route per route_id, with attributes from its newest static version.
     data_tests:
+      - fixture_has_row:
+          name: fixture_dim_routes_has_row
+          arguments:
+            condition: "true"
+          config:
+            enabled: "{{ var('fixture_build', false) }}"
       - unique_combination:
           arguments:
             columns: [route_id]
@@ -29,6 +35,12 @@ models:
   - name: dim_stops
     description: One stop per stop_id, with attributes from its newest static version.
     data_tests:
+      - fixture_has_row:
+          name: fixture_dim_stops_has_row
+          arguments:
+            condition: "true"
+          config:
+            enabled: "{{ var('fixture_build', false) }}"
       - unique_combination:
           arguments:
             columns: [stop_id]
@@ -48,6 +60,12 @@ models:
   - name: fct_headways
     description: One observed headway at a route measure point.
     data_tests:
+      - fixture_has_row:
+          name: fixture_fct_headways_has_valid_row
+          arguments:
+            condition: "headway_status = 'valid'"
+          config:
+            enabled: "{{ var('fixture_build', false) }}"
       - unique_combination:
           arguments:
             columns: [service_date, trip_id, stop_sequence]
@@ -118,6 +136,12 @@ models:
   - name: fct_schedule_adherence
     description: One observed crossing joined to its scheduled timepoint.
     data_tests:
+      - fixture_has_row:
+          name: fixture_fct_schedule_adherence_has_valid_row
+          arguments:
+            condition: "adherence_status = 'valid'"
+          config:
+            enabled: "{{ var('fixture_build', false) }}"
       - unique_combination:
           arguments:
             columns: [service_date, trip_id, stop_sequence]
@@ -203,6 +227,12 @@ models:
   - name: agg_route_hour_reliability
     description: One route-hour reliability summary with schedule, coverage, headway, and adherence metrics.
     data_tests:
+      - fixture_has_row:
+          name: fixture_agg_route_hour_reliability_has_reported_row
+          arguments:
+            condition: "headway_status = 'reported'"
+          config:
+            enabled: "{{ var('fixture_build', false) }}"
       - unique_combination:
           arguments:
             columns: [service_date, route_id, direction_id, hour_start_ts]

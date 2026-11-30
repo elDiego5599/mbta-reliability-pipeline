@@ -7,6 +7,12 @@ models:
       Segment status precedence is clamped_report, high_uncertainty,
       no_distance, non_positive_time, implausible_speed, then valid.
     data_tests:
+      - fixture_has_row:
+          name: fixture_fct_segment_speeds_has_valid_row
+          arguments:
+            condition: "segment_status = 'valid'"
+          config:
+            enabled: "{{ var('fixture_build', false) }}"
       - unique_combination:
           arguments:
             columns: [service_date, trip_id, from_stop_sequence]

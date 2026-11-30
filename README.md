@@ -40,6 +40,21 @@ into `data/warehouse.duckdb`. Set `MBTA_DATA_DIR` and `MBTA_WAREHOUSE` to
 read or write elsewhere. Running dbt directly needs an absolute
 `MBTA_DATA_DIR`; otherwise the views only work from `dbt/`.
 
+`make dbt-fixture` runs the same full build without real data, as CI does.
+`tests/dbt_fixture.py` writes one synthetic service day (static GTFS, silver
+Parquet and a fetch log) into a temporary directory with the pipeline's own
+writers. `dbt build --vars '{fixture_build: true}'` enables named
+per-mart checks (`fixture_dim_routes_has_row`, `fixture_dim_stops_has_row`,
+`fixture_fct_headways_has_valid_row`, `fixture_fct_schedule_adherence_has_valid_row`,
+`fixture_fct_segment_speeds_has_valid_row`, and
+`fixture_agg_route_hour_reliability_has_reported_row`) plus
+`assert_fixture_known_values.sql`, which checks the designed delay, adjacent
+headways, reduced coverage, and on-time share. The unit tests alone need no data:
+
+```bash
+cd dbt && MBTA_DATA_DIR=/nonexistent MBTA_WAREHOUSE=/tmp/unit.duckdb DBT_PROFILES_DIR=. uv run dbt test --select "test_type:unit"
+```
+
 ## Stack
 
 Python poller, Parquet data lake, DuckDB, dbt, Dagster, and an Evidence
