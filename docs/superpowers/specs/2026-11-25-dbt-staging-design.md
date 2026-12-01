@@ -122,7 +122,8 @@ Move `stg_vehicle_positions` and `stg_alerts` (and any intermediate model on
 the same pattern) to incremental models when the first of these happens:
 
 - a full `dbt build` on the Mac takes more than 10 minutes, or
-- phase 3 starts running dbt through Dagster with daily partitions.
+- dbt is about to run through Dagster with daily partitions. Do not add those
+  partitions while the models still rebuild full-history tables.
 
 The full-rebuild models stay as the reference: before the switch, both
 versions are built over the same fixed window and compared with `EXCEPT` in

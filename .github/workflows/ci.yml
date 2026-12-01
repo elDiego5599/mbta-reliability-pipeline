@@ -21,6 +21,13 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff check
       - run: uv run ruff format --check
+      - name: Prepare the dbt manifest for Dagster definitions
+        working-directory: dbt
+        env:
+          DBT_PROFILES_DIR: .
+          MBTA_DATA_DIR: /nonexistent
+          MBTA_WAREHOUSE: ${{ runner.temp }}/manifest.duckdb
+        run: uv run dbt parse --no-partial-parse
       - run: uv run pytest
       # dbt build runs these again; this step fails fast and needs no data.
       - name: dbt unit tests
