@@ -88,7 +88,7 @@ def freshness(data_dir: Path, now: datetime) -> Freshness:
     newest: float | None = None
     if root.is_dir():
         days = sorted((p for p in root.glob("date=*") if p.is_dir()), reverse=True)
-        for day in days[:FETCH_LOG_DAYS]:
+        for day in days:
             for path in day.glob("*.jsonl"):
                 try:
                     lines = path.open()

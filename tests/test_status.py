@@ -111,6 +111,14 @@ def test_newer_failed_attempt_does_not_hide_older_success(tmp_path):
     assert freshness(tmp_path, NOW) == status.Freshness(age_s=30, ok=True)
 
 
+def test_freshness_finds_success_older_than_two_log_days(tmp_path):
+    t = NOW.timestamp()
+    _log(tmp_path, "2026-11-22", [_row(VP, t - 3 * 86400)])
+    _log(tmp_path, "2026-11-24", [_row(VP, t - 5, "failed")])
+    _log(tmp_path, "2026-11-25", [_row(VP, t - 5, "failed")])
+    assert freshness(tmp_path, NOW) == status.Freshness(age_s=3 * 86400, ok=False)
+
+
 def test_stale_successful_attempt_is_not_a_fresh_success(tmp_path):
     t = NOW.timestamp()
     stale = _row(VP, t - 10)
