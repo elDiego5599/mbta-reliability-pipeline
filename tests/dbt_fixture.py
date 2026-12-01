@@ -28,9 +28,11 @@ SERVICE_START_SECONDS = SERVICE_START_HOUR * SECONDS_PER_HOUR
 WINDOW_HOURS = 2
 WINDOW_S = WINDOW_HOURS * SECONDS_PER_HOUR
 POLL_INTERVAL_S = 30
+VOLUME_LOOKBACK_DAYS = 7
 TRIP_UPDATE_POLL_INTERVAL_S = 5 * SECONDS_PER_MINUTE
 ALERTS_POLL_INTERVAL_S = SECONDS_PER_MINUTE
 ROUTE_ID = "fixture-route"
+PRIOR_ROUTE_ID = "fixture-prior-route"
 STOP_IDS = ("fixture-stop-1", "fixture-stop-2", "fixture-stop-3", "fixture-stop-4")
 STOP_COORDINATE_SPACING_DEG = 0.015
 METERS_PER_LATITUDE_DEGREE = 111_195
@@ -340,7 +342,12 @@ def _position_for(elapsed_s: int) -> tuple[float, float, int]:
     return latitude, longitude, sequence
 
 
-def _vehicle_snapshot(header_ts: int, trips: list[tuple[str, int]]) -> bytes:
+def _vehicle_snapshot(
+    header_ts: int,
+    trips: list[tuple[str, int]],
+    service_date: str = SERVICE_DATE,
+    route_id: str = ROUTE_ID,
+) -> bytes:
     message = _header(header_ts)
     for trip_id, trip_start in trips:
         elapsed_s = header_ts - trip_start
@@ -355,9 +362,9 @@ def _vehicle_snapshot(header_ts: int, trips: list[tuple[str, int]]) -> bytes:
         vehicle = entity.vehicle
         vehicle.vehicle.id = f"vehicle-{trip_id}"
         vehicle.trip.trip_id = trip_id
-        vehicle.trip.route_id = ROUTE_ID
+        vehicle.trip.route_id = route_id
         vehicle.trip.direction_id = 0
-        vehicle.trip.start_date = SERVICE_DATE
+        vehicle.trip.start_date = service_date
         vehicle.timestamp = header_ts
         latitude, longitude, sequence = _position_for(elapsed_s)
         vehicle.position.latitude = latitude
@@ -458,11 +465,29 @@ def build(data_dir: Path) -> None:
         )
         for index in range(TRIP_COUNT)
     ]
+    prior_service_date = (SERVICE_DAY - timedelta(days=VOLUME_LOOKBACK_DAYS)).strftime("%Y%m%d")
+    prior_trip_starts = [
+        (trip_id, trip_start - VOLUME_LOOKBACK_DAYS * SECONDS_PER_HOUR * 24)
+        for trip_id, trip_start in trip_starts
+    ]
     rows: list[dict[str, object]] = []
     hours: dict[str, set[tuple[str, int]]] = {feed: set() for feed in FEEDS}
     start_ts = int(START.timestamp())
 
     try:
+        prior_start_ts = start_ts - VOLUME_LOOKBACK_DAYS * SECONDS_PER_HOUR * 24
+        for offset in range(0, SECONDS_PER_HOUR, POLL_INTERVAL_S):
+            header_ts = prior_start_ts + offset
+            payload = _vehicle_snapshot(
+                header_ts,
+                prior_trip_starts,
+                service_date=prior_service_date,
+                route_id=PRIOR_ROUTE_ID,
+            )
+            write_snapshot(data_dir, "VehiclePositions", header_ts, payload)
+            at = datetime.fromtimestamp(header_ts, UTC)
+            hours["VehiclePositions"].add((at.strftime("%Y-%m-%d"), at.hour))
+
         for offset in range(0, WINDOW_S, POLL_INTERVAL_S):
             if GAP_START_OFFSET_S <= offset < GAP_START_OFFSET_S + GAP_DURATION_S:
                 continue

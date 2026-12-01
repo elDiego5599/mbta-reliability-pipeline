@@ -84,6 +84,14 @@ free      60.0 GiB
 
 The raw rows are in the latest file under `data/fetch_log`.
 
+For a read-only freshness check, run `uv run mbta-status --check --data-dir data`.
+It prints one
+`VehiclePositions` line with the successful fetch age and `fresh` or `stale`,
+or `never fetched` when there is no successful row. A successful fetch is fresh
+for five minutes: 300 seconds passes and 301 seconds fails. The command exits
+0 when fresh and 1 when stale or never fetched. This check only reads
+`fetch_log`; it does not write or modify the data directory.
+
 ## Update the code
 
 ```bash
