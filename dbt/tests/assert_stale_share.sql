@@ -1,4 +1,13 @@
-{{ config(severity = 'warn') }}
+{{
+    config(
+        severity = 'warn',
+        meta={
+            'dagster': {
+                'ref': {'name': 'stg_fetch_log', 'package_name': 'mbta_reliability'}
+            }
+        }
+    )
+}}
 
 -- One row per feed when its stale share on the latest date is above the
 -- limit, or when the feed has no attempts on that date.

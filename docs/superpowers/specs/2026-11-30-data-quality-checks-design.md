@@ -260,14 +260,13 @@ nothing reads would be a trap.
 - Current real data will therefore show about 23 coverage warnings and one
   uncertainty warning on a normal build. That is expected while the Mac
   sleeps overnight; it is not a reason to relax the thresholds.
-- Dagster, next step: freshness and trip match are blocking asset checks on
-  publication. Coverage, stale share, row volume and uncertainty are visible
-  non-blocking checks at first. Revisit after one week of check history and
-  make coverage blocking only when the polling gaps are fixed.
-- Blocking means the dashboard build does not consume the new partition. It
-  does not delete or rewrite existing marts. The marts may be materialized
-  before a check fails; the publication asset is what stays on the previous
-  partition until the check passes.
+- Dagster: freshness and trip match use error severity and block downstream
+  assets when they fail. Coverage, stale share, row volume and uncertainty keep
+  warning severity, so they remain visible without blocking marts while
+  polling gaps are being understood. The dbt integration derives each check's
+  blocking behavior from its dbt severity.
+- A failing blocking check prevents downstream assets for that run from
+  running. It does not delete or rewrite existing marts.
 
 ## Testing
 
@@ -317,9 +316,9 @@ nothing reads would be a trap.
 - The Mac sleeps overnight despite `caffeinate -i`. The coverage check will
   report it every day until the runtime is fixed or moved to the VM. No check
   change is proposed here.
-- Dagster's dbt integration may surface the dbt tests without preserving
-  severity. The Dagster wiring will map check IDs explicitly instead of
-  relying on dbt severity metadata.
+- Dagster's dbt integration must preserve dbt test severity when creating
+  asset checks. The graph test verifies that only the error-level trip-match
+  test blocks downstream assets.
 
 ## Risks
 

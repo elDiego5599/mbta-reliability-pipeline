@@ -357,9 +357,14 @@ assets:
 - `silver_vehicle_positions`, `silver_trip_updates`, `silver_alerts`: hourly
   partitions, materialised at :05 for the previous hour.
 - `static_gtfs`: daily, materialised when the ETag changes.
-- dbt models loaded as assets through `dagster-dbt`, daily partitions.
+- dbt models loaded as assets through `dagster-dbt` and rebuilt daily from the
+  full history. Keep them unpartitioned while they materialize full-history
+  tables; add daily partitions together with idempotent incremental models.
+- Register the daily Dagster schedule stopped by default. Enable it only after
+  Dagster is deployed and the existing `launchd` jobs are migrated, to avoid
+  running both orchestrators against the same data.
 - Asset checks for data quality (section 9) run with the asset they check;
-  a failing check blocks downstream marts for that partition.
+  a failing check blocks downstream marts for that run.
 
 ## 9. Data quality and observability
 

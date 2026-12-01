@@ -1,0 +1,77 @@
+"""Dagster asset graph for dbt transformations."""
+
+from pathlib import Path
+
+from dagster import (
+    AssetSelection,
+    DefaultScheduleStatus,
+    Definitions,
+    ScheduleDefinition,
+    define_asset_job,
+)
+from dagster_dbt import DbtCliResource, DbtProject, dbt_assets
+
+from mbta_reliability.orchestration.quality_checks import vehicle_positions_freshness
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+DBT_PROJECT_DIR = REPOSITORY_ROOT / "dbt"
+DBT_PROJECT = DbtProject(project_dir=DBT_PROJECT_DIR, install_deps=False)
+DBT_PROJECT.prepare_if_dev()
+
+DBT_BUILD_ARGS = ["build", "--indirect-selection", "cautious"]
+STAGING_SELECT = "path:models/staging assert_silver_row_volume assert_stale_share"
+INTERMEDIATE_SELECT = (
+    "path:models/intermediate assert_feed_coverage assert_trip_match_rate "
+    "assert_crossing_uncertainty_p90"
+)
+
+
+@dbt_assets(
+    manifest=DBT_PROJECT.manifest_path,
+    select=STAGING_SELECT,
+    project=DBT_PROJECT,
+)
+def staging_assets(context, dbt: DbtCliResource):
+    yield from dbt.cli(DBT_BUILD_ARGS, context=context).stream()
+
+
+@dbt_assets(
+    manifest=DBT_PROJECT.manifest_path,
+    select=INTERMEDIATE_SELECT,
+    project=DBT_PROJECT,
+)
+def intermediate_assets(context, dbt: DbtCliResource):
+    yield from dbt.cli(DBT_BUILD_ARGS, context=context).stream()
+
+
+@dbt_assets(
+    manifest=DBT_PROJECT.manifest_path,
+    select="path:models/marts",
+    project=DBT_PROJECT,
+)
+def marts_assets(context, dbt: DbtCliResource):
+    yield from dbt.cli(DBT_BUILD_ARGS, context=context).stream()
+
+
+DBT_DAILY_JOB = define_asset_job(
+    name="dbt_daily_job",
+    selection=AssetSelection.assets(staging_assets, intermediate_assets, marts_assets),
+)
+DBT_DAILY_SCHEDULE = ScheduleDefinition(
+    name="dbt_daily_schedule",
+    job=DBT_DAILY_JOB,
+    cron_schedule="0 6 * * *",
+    execution_timezone="UTC",
+    default_status=DefaultScheduleStatus.STOPPED,
+)
+
+
+defs = Definitions(
+    assets=[staging_assets, intermediate_assets, marts_assets],
+    asset_checks=[vehicle_positions_freshness],
+    jobs=[DBT_DAILY_JOB],
+    schedules=[DBT_DAILY_SCHEDULE],
+    resources={
+        "dbt": DbtCliResource(project_dir=DBT_PROJECT, profiles_dir=DBT_PROJECT_DIR),
+    },
+)

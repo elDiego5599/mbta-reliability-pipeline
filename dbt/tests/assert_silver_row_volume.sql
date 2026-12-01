@@ -1,4 +1,13 @@
-{{ config(severity = 'warn') }}
+{{
+    config(
+        severity = 'warn',
+        meta={
+            'dagster': {
+                'ref': {'name': 'stg_fetch_log', 'package_name': 'mbta_reliability'}
+            }
+        }
+    )
+}}
 
 -- One row per feed and closed hour whose current silver row volume is outside
 -- the configured range around the same hour from the prior week.
