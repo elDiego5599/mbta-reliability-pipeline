@@ -360,9 +360,12 @@ assets:
 - dbt models loaded as assets through `dagster-dbt` and rebuilt daily from the
   full history. Keep them unpartitioned while they materialize full-history
   tables; add daily partitions together with idempotent incremental models.
-- Register the daily Dagster schedule stopped by default. Enable it only after
-  Dagster is deployed and the existing `launchd` jobs are migrated, to avoid
-  running both orchestrators against the same data.
+- Run the dbt schedule at 04:40 `America/Bogota`, after the existing 04:00
+  static check and 04:10 compaction. Keep it stopped until Dagster is deployed
+  and a temporary-warehouse run confirms the timing. Keep the poller and
+  existing launchd jobs in place during this dbt-only step; when compaction or
+  static assets move to Dagster, disable their launchd schedules before
+  enabling the Dagster equivalents.
 - Asset checks for data quality (section 9) run with the asset they check;
   a failing check blocks downstream marts for that run.
 

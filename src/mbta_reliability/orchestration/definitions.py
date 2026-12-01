@@ -60,8 +60,8 @@ DBT_DAILY_JOB = define_asset_job(
 DBT_DAILY_SCHEDULE = ScheduleDefinition(
     name="dbt_daily_schedule",
     job=DBT_DAILY_JOB,
-    cron_schedule="0 6 * * *",
-    execution_timezone="UTC",
+    cron_schedule="40 4 * * *",
+    execution_timezone="America/Bogota",
     default_status=DefaultScheduleStatus.STOPPED,
 )
 

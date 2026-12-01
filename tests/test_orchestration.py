@@ -28,8 +28,8 @@ def test_dbt_models_are_unpartitioned_full_history_assets() -> None:
 
 
 def test_daily_schedule_materializes_the_complete_dbt_asset_graph() -> None:
-    assert DBT_DAILY_SCHEDULE.cron_schedule == "0 6 * * *"
-    assert DBT_DAILY_SCHEDULE.execution_timezone == "UTC"
+    assert DBT_DAILY_SCHEDULE.cron_schedule == "40 4 * * *"
+    assert DBT_DAILY_SCHEDULE.execution_timezone == "America/Bogota"
     assert DBT_DAILY_SCHEDULE.default_status is DefaultScheduleStatus.STOPPED
 
     expected_keys = {
