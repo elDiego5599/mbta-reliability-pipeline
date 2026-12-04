@@ -367,19 +367,20 @@ assets:
   static assets move to Dagster, disable their launchd schedules before
   enabling the Dagster equivalents.
 - Asset checks for data quality (section 9) run with the asset they check;
-  a failing check blocks downstream marts for that run.
+  error-severity checks block downstream marts for that run; warning checks
+  remain visible without blocking them.
 
 ## 9. Data quality and observability
 
-| Check | Where | Threshold |
-|---|---|---|
-| Feed freshness | `fetch_log` | No successful vehicle position fetch for 5 min |
-| Coverage | `int_feed_coverage` | Under 90 % of expected polls in an hour |
-| Stale snapshots | `fetch_log` | Over 5 % of fetches in a day flagged `stale` |
-| Row volume | silver | Hourly rows outside ±40 % of the same hour last week |
-| Trip match rate | staging | Under 95 % of realtime `trip_id`s found in the active static version |
-| Crossing uncertainty | `int_stop_crossings` | p90 above 45 s |
-| Agreement with MBTA | marts vs LAMP | Rapid transit daily headway p50 differs by more than 10 % on a station |
+| Check | Where | Threshold | Handling |
+|---|---|---|---|
+| Feed freshness | `fetch_log` | No successful vehicle position fetch for 5 min | Warning only; a recent fetch does not prove silver completeness |
+| Coverage | `int_feed_coverage` | Under 90 % of expected polls in an hour | Warning |
+| Stale snapshots | `fetch_log` | Over 5 % of fetches in a day flagged `stale` | Warning |
+| Row volume | silver | Hourly rows outside ±40 % of the same hour last week | Warning |
+| Trip match rate | staging | Under 95 % of realtime `trip_id`s found in the active static version | Error; blocks downstream marts |
+| Crossing uncertainty | `int_stop_crossings` | p90 above 45 s | Warning |
+| Agreement with MBTA | marts vs LAMP | Rapid transit daily headway p50 differs by more than 10 % on a station | Phase 4 |
 
 Observability stays small: the poller logs JSON lines to stdout (captured by
 launchd; each log file rotates itself at 10 MB and keeps five old files), Dagster shows run history and check results, and a

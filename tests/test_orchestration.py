@@ -64,11 +64,11 @@ def test_each_quality_dbt_check_is_selected_with_its_asset_group() -> None:
     assert intermediate_checks <= set(INTERMEDIATE_SELECT.split())
 
 
-def test_vehicle_positions_freshness_is_a_blocking_asset_check() -> None:
+def test_vehicle_positions_freshness_is_a_non_blocking_warning() -> None:
     specs = [spec for definition in defs.asset_checks for spec in definition.check_specs]
 
     check = next(spec for spec in specs if spec.name == "vehicle_positions_freshness")
-    assert check.blocking
+    assert not check.blocking
     assert check.asset_key == AssetKey(["staging", "stg_vehicle_positions"])
 
 
@@ -78,7 +78,7 @@ def test_vehicle_positions_freshness_check_fails_when_no_fetch_log_exists(
     result = vehicle_positions_freshness_result(tmp_path, datetime(2026, 11, 30, tzinfo=UTC))
 
     assert not result.passed
-    assert result.severity.value == "ERROR"
+    assert result.severity.value == "WARN"
 
 
 def test_vehicle_positions_freshness_check_passes_at_five_minute_boundary(
@@ -95,4 +95,5 @@ def test_vehicle_positions_freshness_check_passes_at_five_minute_boundary(
     result = vehicle_positions_freshness_result(tmp_path, now)
 
     assert result.passed
+    assert result.severity.value == "WARN"
     assert result.metadata["age_seconds"].value == 300

@@ -146,8 +146,9 @@ missing input cannot hide behind an empty result.
 - Implemented in Python, not dbt, because the wall clock must not be frozen
   into a historical build. The function takes `now` as an argument so tests
   can inject it.
-- Dagster will call the function as a blocking asset check. Until then,
-  `mbta-status --check` exposes it and exits 1 on failure. `make status`
+- Dagster reports this as a non-blocking warning asset check. It is an
+  operational signal, not proof that the silver data used by a batch build is
+  complete. `mbta-status --check` still exits 1 on failure, and `make status`
   keeps its current read-only behaviour.
 
 ### 2. Coverage
@@ -260,11 +261,12 @@ nothing reads would be a trap.
 - Current real data will therefore show about 23 coverage warnings and one
   uncertainty warning on a normal build. That is expected while the Mac
   sleeps overnight; it is not a reason to relax the thresholds.
-- Dagster: freshness and trip match use error severity and block downstream
-  assets when they fail. Coverage, stale share, row volume and uncertainty keep
-  warning severity, so they remain visible without blocking marts while
-  polling gaps are being understood. The dbt integration derives each check's
-  blocking behavior from its dbt severity.
+- Dagster: trip match uses error severity and blocks downstream assets when it
+  fails. Freshness, coverage, stale share, row volume and uncertainty use
+  warning severity and remain visible without blocking marts. Freshness only
+  measures the latest successful poll; any future gate for incomplete silver
+  data must check silver completeness directly. The dbt integration derives
+  each dbt check's blocking behavior from its dbt severity.
 - A failing blocking check prevents downstream assets for that run from
   running. It does not delete or rewrite existing marts.
 

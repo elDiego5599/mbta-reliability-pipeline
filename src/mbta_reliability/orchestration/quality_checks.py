@@ -15,7 +15,7 @@ def vehicle_positions_freshness_result(data_dir: Path, now: datetime) -> AssetCh
     metadata = {"age_seconds": result.age_s} if result.age_s is not None else {}
     return AssetCheckResult(
         passed=result.ok,
-        severity=AssetCheckSeverity.ERROR,
+        severity=AssetCheckSeverity.WARN,
         metadata=metadata,
     )
 
@@ -23,8 +23,11 @@ def vehicle_positions_freshness_result(data_dir: Path, now: datetime) -> AssetCh
 @asset_check(
     asset=AssetKey(["staging", "stg_vehicle_positions"]),
     name="vehicle_positions_freshness",
-    description="The most recent successful VehiclePositions fetch is within five minutes.",
-    blocking=True,
+    description=(
+        "Diagnostic signal: the most recent successful VehiclePositions fetch "
+        "is within five minutes."
+    ),
+    blocking=False,
 )
 def vehicle_positions_freshness() -> AssetCheckResult:
     data_dir = Path(os.environ.get("MBTA_DATA_DIR", "data"))
