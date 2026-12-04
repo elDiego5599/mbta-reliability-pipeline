@@ -1,4 +1,13 @@
-{{ config(severity = 'warn') }}
+{{
+    config(
+        severity = 'warn',
+        meta={
+            'dagster': {
+                'ref': {'name': 'int_feed_coverage', 'package_name': 'mbta_reliability'}
+            }
+        }
+    )
+}}
 
 -- One row per feed and closed UTC hour below the coverage floor. If the
 -- window has no rows, one failure row per feed so missing input cannot pass.

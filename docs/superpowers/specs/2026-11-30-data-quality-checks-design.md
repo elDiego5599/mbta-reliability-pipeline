@@ -146,8 +146,9 @@ missing input cannot hide behind an empty result.
 - Implemented in Python, not dbt, because the wall clock must not be frozen
   into a historical build. The function takes `now` as an argument so tests
   can inject it.
-- Dagster will call the function as a blocking asset check. Until then,
-  `mbta-status --check` exposes it and exits 1 on failure. `make status`
+- Dagster reports this as a non-blocking warning asset check. It is an
+  operational signal, not proof that the silver data used by a batch build is
+  complete. `mbta-status --check` still exits 1 on failure, and `make status`
   keeps its current read-only behaviour.
 
 ### 2. Coverage
@@ -260,14 +261,14 @@ nothing reads would be a trap.
 - Current real data will therefore show about 23 coverage warnings and one
   uncertainty warning on a normal build. That is expected while the Mac
   sleeps overnight; it is not a reason to relax the thresholds.
-- Dagster, next step: freshness and trip match are blocking asset checks on
-  publication. Coverage, stale share, row volume and uncertainty are visible
-  non-blocking checks at first. Revisit after one week of check history and
-  make coverage blocking only when the polling gaps are fixed.
-- Blocking means the dashboard build does not consume the new partition. It
-  does not delete or rewrite existing marts. The marts may be materialized
-  before a check fails; the publication asset is what stays on the previous
-  partition until the check passes.
+- Dagster: trip match uses error severity and blocks downstream assets when it
+  fails. Freshness, coverage, stale share, row volume and uncertainty use
+  warning severity and remain visible without blocking marts. Freshness only
+  measures the latest successful poll; any future gate for incomplete silver
+  data must check silver completeness directly. The dbt integration derives
+  each dbt check's blocking behavior from its dbt severity.
+- A failing blocking check prevents downstream assets for that run from
+  running. It does not delete or rewrite existing marts.
 
 ## Testing
 
@@ -317,9 +318,9 @@ nothing reads would be a trap.
 - The Mac sleeps overnight despite `caffeinate -i`. The coverage check will
   report it every day until the runtime is fixed or moved to the VM. No check
   change is proposed here.
-- Dagster's dbt integration may surface the dbt tests without preserving
-  severity. The Dagster wiring will map check IDs explicitly instead of
-  relying on dbt severity metadata.
+- Dagster's dbt integration must preserve dbt test severity when creating
+  asset checks. The graph test verifies that only the error-level trip-match
+  test blocks downstream assets.
 
 ## Risks
 

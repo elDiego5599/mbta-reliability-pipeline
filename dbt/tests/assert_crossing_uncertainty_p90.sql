@@ -1,4 +1,13 @@
-{{ config(severity = 'warn') }}
+{{
+    config(
+        severity = 'warn',
+        meta={
+            'dagster': {
+                'ref': {'name': 'int_stop_crossings', 'package_name': 'mbta_reliability'}
+            }
+        }
+    )
+}}
 
 -- One row when the latest service date has no crossings, or when its p90
 -- crossing uncertainty is above the limit. No rows when no trips were

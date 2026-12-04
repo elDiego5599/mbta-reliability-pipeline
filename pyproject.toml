@@ -5,6 +5,8 @@ description = "Batch pipeline measuring MBTA bus and rapid transit reliability f
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
 dependencies = [
+    "dagster>=1.13.31",
+    "dagster-dbt>=0.29.31",
     "dbt-duckdb>=1.11.1",
     "gtfs-realtime-bindings>=2,<3",
     "httpx>=0.28.1",

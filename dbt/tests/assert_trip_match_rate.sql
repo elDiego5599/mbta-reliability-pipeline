@@ -1,4 +1,13 @@
-{{ config(severity = 'error') }}
+{{
+    config(
+        severity = 'error',
+        meta={
+            'dagster': {
+                'ref': {'name': 'int_static_active_version', 'package_name': 'mbta_reliability'}
+            }
+        }
+    )
+}}
 
 -- One row when the unmatched share on the latest service date is above the
 -- floor, or when there are no scheduled observed trips.
