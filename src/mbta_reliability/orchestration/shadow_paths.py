@@ -2,6 +2,9 @@
 
 import os
 import subprocess
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from dagster import Failure
@@ -10,6 +13,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 DBT_PROJECT_DIR = REPOSITORY_ROOT / "dbt"
 DEFAULT_DAGSTER_DATA_DIR = REPOSITORY_ROOT / ".dagster" / "silver-shadow-data"
 DEFAULT_DAGSTER_WAREHOUSE = REPOSITORY_ROOT / ".dagster" / "dbt-shadow" / "warehouse.duckdb"
+_WAREHOUSE_ENV_LOCK = threading.Lock()
 
 
 def _main_checkout_root() -> Path:
@@ -58,7 +62,27 @@ def dagster_data_dir() -> Path:
 def dagster_warehouse_path() -> Path:
     """Resolve the warehouse path using dbt's project-relative path semantics."""
     configured = os.environ.get("MBTA_WAREHOUSE")
+    if configured is not None and not configured.strip():
+        raise Failure("Dagster warehouse path must not be empty")
     path = Path(configured) if configured else DEFAULT_DAGSTER_WAREHOUSE
     if not path.is_absolute():
         path = DBT_PROJECT_DIR / path
     return require_shadow_path(path, destination="warehouse")
+
+
+@contextmanager
+def dagster_warehouse_environment(*, create_parent: bool = True) -> Iterator[Path]:
+    """Set dbt's warehouse to the validated absolute shadow path for an invocation."""
+    warehouse = dagster_warehouse_path()
+    if create_parent:
+        warehouse.parent.mkdir(parents=True, exist_ok=True)
+    with _WAREHOUSE_ENV_LOCK:
+        previous = os.environ.get("MBTA_WAREHOUSE")
+        os.environ["MBTA_WAREHOUSE"] = str(warehouse)
+        try:
+            yield warehouse
+        finally:
+            if previous is None:
+                os.environ.pop("MBTA_WAREHOUSE", None)
+            else:
+                os.environ["MBTA_WAREHOUSE"] = previous

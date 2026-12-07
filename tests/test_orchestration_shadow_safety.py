@@ -1,7 +1,7 @@
 import os
 
 import pytest
-from dagster import Failure
+from dagster import Failure, build_resources
 
 from mbta_reliability.orchestration import definitions, static_assets
 from mbta_reliability.orchestration.shadow_paths import (
@@ -99,8 +99,30 @@ def test_dagster_dbt_uses_shadow_profile_by_default(monkeypatch):
         definitions.DBT_PROJECT_DIR / "dagster_profiles"
     )
     profile = definitions.DBT_PROJECT.profiles_dir / "profiles.yml"
-    assert "../.dagster/dbt-shadow/warehouse.duckdb" in profile.read_text()
+    assert "env_var('MBTA_WAREHOUSE')" in profile.read_text()
     assert dagster_warehouse_path() == DEFAULT_DAGSTER_WAREHOUSE.resolve()
+
+
+def test_dbt_debug_connects_to_the_validated_absolute_shadow_path(tmp_path, monkeypatch):
+    from mbta_reliability.orchestration import shadow_paths
+
+    monkeypatch.delenv("MBTA_WAREHOUSE", raising=False)
+    monkeypatch.setattr(
+        shadow_paths,
+        "DEFAULT_DAGSTER_WAREHOUSE",
+        tmp_path / "nested" / "warehouse.duckdb",
+    )
+
+    warehouse = (tmp_path / "nested" / "warehouse.duckdb").resolve()
+    with build_resources({"dbt": definitions.shadow_dbt_resource}) as resources:
+        assert os.environ["MBTA_WAREHOUSE"] == str(warehouse)
+        assert warehouse.parent.is_dir()
+        invocation = resources.dbt.cli(["debug"])
+        invocation.wait()
+
+    assert invocation.is_successful()
+    assert warehouse.is_file()
+    assert "MBTA_WAREHOUSE" not in os.environ
 
 
 def test_static_guard_rejects_main_checkout_data_from_a_worktree(monkeypatch):

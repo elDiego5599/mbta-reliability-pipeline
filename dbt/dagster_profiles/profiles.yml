@@ -3,5 +3,5 @@ mbta:
   outputs:
     dev:
       type: duckdb
-      path: "{{ env_var('MBTA_WAREHOUSE', '../.dagster/dbt-shadow/warehouse.duckdb') }}"
+      path: "{{ env_var('MBTA_WAREHOUSE') }}"
       threads: 4
