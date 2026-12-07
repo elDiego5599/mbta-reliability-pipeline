@@ -9,10 +9,10 @@ import httpx
 
 from mbta_reliability.logs import rotate_stdout
 from mbta_reliability.poller import USER_AGENT
-from mbta_reliability.static import StaticError, sync_static
+from mbta_reliability.static import STATIC_HTTP_TIMEOUT_S, StaticError, sync_static
 
 EXIT_FAILED = 1
-HTTP_TIMEOUT_S = 120
+HTTP_TIMEOUT_S = STATIC_HTTP_TIMEOUT_S
 
 
 def main(
