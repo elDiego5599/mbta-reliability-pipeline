@@ -12,6 +12,11 @@ from dagster import (
 from dagster_dbt import DbtCliResource, DbtProject, dbt_assets
 
 from mbta_reliability.orchestration.quality_checks import vehicle_positions_freshness
+from mbta_reliability.orchestration.silver_assets import (
+    SILVER_ASSETS,
+    SILVER_HOURLY_JOB,
+    silver_hourly_schedule,
+)
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 DBT_PROJECT_DIR = REPOSITORY_ROOT / "dbt"
@@ -67,10 +72,10 @@ DBT_DAILY_SCHEDULE = ScheduleDefinition(
 
 
 defs = Definitions(
-    assets=[staging_assets, intermediate_assets, marts_assets],
+    assets=[*SILVER_ASSETS, staging_assets, intermediate_assets, marts_assets],
     asset_checks=[vehicle_positions_freshness],
-    jobs=[DBT_DAILY_JOB],
-    schedules=[DBT_DAILY_SCHEDULE],
+    jobs=[SILVER_HOURLY_JOB, DBT_DAILY_JOB],
+    schedules=[silver_hourly_schedule, DBT_DAILY_SCHEDULE],
     resources={
         "dbt": DbtCliResource(project_dir=DBT_PROJECT, profiles_dir=DBT_PROJECT_DIR),
     },
