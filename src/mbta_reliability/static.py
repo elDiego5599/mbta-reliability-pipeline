@@ -34,6 +34,7 @@ ZIP_NAME = "MBTA_GTFS.zip"
 
 # About 13 and 7 times the real feed (19 MB zip, 138 MB unpacked, 32 members, 2026-11).
 STATIC_MAX_BYTES = 256 * 2**20
+STATIC_HTTP_TIMEOUT_S = 120
 MAX_UNCOMPRESSED_BYTES = 2**30
 MAX_MEMBERS = 200
 

@@ -1,4 +1,4 @@
-"""Dagster asset graph for dbt transformations."""
+"""Dagster asset graph for pipeline transformations."""
 
 from pathlib import Path
 
@@ -16,6 +16,12 @@ from mbta_reliability.orchestration.silver_assets import (
     SILVER_ASSETS,
     SILVER_HOURLY_JOB,
     silver_hourly_schedule,
+)
+from mbta_reliability.orchestration.static_assets import (
+    STATIC_ASSETS,
+    STATIC_DAILY_JOB,
+    STATIC_DAILY_SCHEDULE,
+    static_http_client,
 )
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
@@ -72,11 +78,12 @@ DBT_DAILY_SCHEDULE = ScheduleDefinition(
 
 
 defs = Definitions(
-    assets=[*SILVER_ASSETS, staging_assets, intermediate_assets, marts_assets],
+    assets=[*SILVER_ASSETS, *STATIC_ASSETS, staging_assets, intermediate_assets, marts_assets],
     asset_checks=[vehicle_positions_freshness],
-    jobs=[SILVER_HOURLY_JOB, DBT_DAILY_JOB],
-    schedules=[silver_hourly_schedule, DBT_DAILY_SCHEDULE],
+    jobs=[SILVER_HOURLY_JOB, STATIC_DAILY_JOB, DBT_DAILY_JOB],
+    schedules=[silver_hourly_schedule, STATIC_DAILY_SCHEDULE, DBT_DAILY_SCHEDULE],
     resources={
         "dbt": DbtCliResource(project_dir=DBT_PROJECT, profiles_dir=DBT_PROJECT_DIR),
+        "static_http_client": static_http_client,
     },
 )

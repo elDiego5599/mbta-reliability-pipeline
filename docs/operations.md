@@ -31,6 +31,15 @@ git worktree add ../<dir> <branch>
 
 A dedicated runtime checkout is a later improvement.
 
+## Dagster static shadow
+
+The static Dagster schedule remains stopped by default. A manual shadow
+materialization writes under `.dagster/static-shadow-data` unless
+`MBTA_DATA_DIR` points to a separate shadow directory. The asset refuses to
+write anywhere inside the production `data/` directory used by `launchd`.
+`launchd` remains the only production writer until cutover is approved
+separately.
+
 ## Install
 
 ```bash
