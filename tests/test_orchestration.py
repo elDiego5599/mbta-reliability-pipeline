@@ -12,6 +12,7 @@ from mbta_reliability.orchestration.definitions import (
 from mbta_reliability.orchestration.quality_checks import (
     vehicle_positions_freshness_result,
 )
+from mbta_reliability.orchestration.silver_assets import SILVER_ASSETS, SILVER_HOURLY_PARTITIONS
 
 
 def test_dagster_definitions_are_loadable() -> None:
@@ -24,7 +25,21 @@ def test_dbt_models_are_unpartitioned_full_history_assets() -> None:
     assert "staging/stg_vehicle_positions" in asset_specs
     assert "intermediate/int_stop_crossings" in asset_specs
     assert "marts/fct_headways" in asset_specs
-    assert all(spec.partitions_def is None for spec in asset_specs.values())
+    dbt_specs = [
+        spec
+        for key, spec in asset_specs.items()
+        if key.split("/", maxsplit=1)[0] in {"staging", "intermediate", "marts"}
+    ]
+    assert all(spec.partitions_def is None for spec in dbt_specs)
+    assert {spec.key.to_user_string() for spec in SILVER_ASSETS} == {
+        "silver_vehicle_positions",
+        "silver_trip_updates",
+        "silver_alerts",
+    }
+    assert all(
+        asset_specs[spec.key.to_user_string()].partitions_def == SILVER_HOURLY_PARTITIONS
+        for spec in SILVER_ASSETS
+    )
 
 
 def test_daily_schedule_materializes_the_complete_dbt_asset_graph() -> None:

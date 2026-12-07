@@ -24,6 +24,11 @@ EXIT_FAILED = 1
 EXIT_NOT_CLOSED = 3
 
 
+def is_hour_closed(hour_start: datetime, now: datetime) -> bool:
+    """Whether a UTC hour has ended and passed the compaction grace period."""
+    return now >= hour_start + timedelta(hours=1) + CLOSE_GRACE
+
+
 def _parse_hour(text: str) -> datetime:
     try:
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}", text):
@@ -57,7 +62,7 @@ def pending_hours(data_dir: Path, feed: str, now: datetime) -> list[datetime]:
                 ).replace(tzinfo=UTC)
             except ValueError:
                 continue
-            if now < start + timedelta(hours=1) + CLOSE_GRACE:
+            if not is_hour_closed(start, now):
                 continue
             if silver_path(data_dir, feed, date_match[1], start.hour).exists():
                 continue
@@ -118,7 +123,7 @@ def main(argv: list[str] | None = None, now: Callable[[], datetime] | None = Non
             ok &= _compact(args.data_dir, feed, hour, f"{hour:%Y-%m-%dT%H} {feed}")
         return 0 if ok else EXIT_FAILED
 
-    if current < args.hour + timedelta(hours=1) + CLOSE_GRACE:
+    if not is_hour_closed(args.hour, current):
         print(f"hour {args.hour:%Y-%m-%dT%H} is not closed yet; nothing compacted")
         return EXIT_NOT_CLOSED
     for feed in feeds:
