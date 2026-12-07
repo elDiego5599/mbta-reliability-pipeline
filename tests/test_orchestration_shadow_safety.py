@@ -1,0 +1,110 @@
+import os
+
+import pytest
+from dagster import Failure
+
+from mbta_reliability.orchestration import definitions, static_assets
+from mbta_reliability.orchestration.shadow_paths import (
+    DEFAULT_DAGSTER_DATA_DIR,
+    DEFAULT_DAGSTER_WAREHOUSE,
+    PRODUCTION_DATA_DIR,
+    dagster_data_dir,
+    dagster_warehouse_path,
+)
+
+
+def test_data_dir_defaults_to_shadow_even_if_cli_data_dir_is_production(
+    monkeypatch,
+):
+    monkeypatch.delenv("MBTA_DAGSTER_DATA_DIR", raising=False)
+    monkeypatch.setenv("MBTA_DATA_DIR", str(PRODUCTION_DATA_DIR))
+
+    assert dagster_data_dir() == DEFAULT_DAGSTER_DATA_DIR.resolve()
+    assert not dagster_data_dir().is_relative_to(PRODUCTION_DATA_DIR.resolve())
+
+
+@pytest.mark.parametrize(
+    "unsafe_path",
+    [PRODUCTION_DATA_DIR, PRODUCTION_DATA_DIR / "silver"],
+)
+def test_data_dir_rejects_production_and_nested_paths(monkeypatch, unsafe_path):
+    monkeypatch.setenv("MBTA_DAGSTER_DATA_DIR", str(unsafe_path))
+
+    with pytest.raises(Failure, match="production data directory"):
+        dagster_data_dir()
+
+
+def test_data_dir_rejects_symlink_into_production(tmp_path, monkeypatch):
+    production_link = tmp_path / "production-data"
+    production_link.symlink_to(PRODUCTION_DATA_DIR, target_is_directory=True)
+    monkeypatch.setenv("MBTA_DAGSTER_DATA_DIR", str(production_link))
+
+    with pytest.raises(Failure, match="production data directory"):
+        dagster_data_dir()
+
+
+def test_warehouse_defaults_to_dagster_shadow(monkeypatch):
+    monkeypatch.delenv("MBTA_WAREHOUSE", raising=False)
+
+    assert dagster_warehouse_path() == DEFAULT_DAGSTER_WAREHOUSE.resolve()
+    assert not dagster_warehouse_path().is_relative_to(PRODUCTION_DATA_DIR.resolve())
+
+
+@pytest.mark.parametrize(
+    "unsafe_path",
+    [
+        PRODUCTION_DATA_DIR / "warehouse.duckdb",
+        PRODUCTION_DATA_DIR / "nested" / "warehouse.duckdb",
+    ],
+)
+def test_warehouse_rejects_production_paths(monkeypatch, unsafe_path):
+    monkeypatch.setenv("MBTA_WAREHOUSE", str(unsafe_path))
+
+    with pytest.raises(Failure, match="production data directory"):
+        dagster_warehouse_path()
+
+
+def test_warehouse_rejects_relative_path_to_production(monkeypatch):
+    production_warehouse = PRODUCTION_DATA_DIR / "warehouse.duckdb"
+    relative_path = os.path.relpath(
+        production_warehouse,
+        start=definitions.DBT_PROJECT_DIR,
+    )
+    monkeypatch.setenv("MBTA_WAREHOUSE", relative_path)
+
+    with pytest.raises(Failure, match="production data directory"):
+        dagster_warehouse_path()
+
+
+def test_dbt_cli_rejects_production_warehouse_before_starting_dbt(monkeypatch):
+    class DbtSpy:
+        called = False
+
+        def cli(self, args, *, context):
+            self.called = True
+
+    dbt = DbtSpy()
+    monkeypatch.setenv("MBTA_WAREHOUSE", str(PRODUCTION_DATA_DIR / "warehouse.duckdb"))
+
+    with pytest.raises(Failure, match="production data directory"):
+        definitions._shadow_dbt_cli(None, dbt)
+
+    assert not dbt.called
+
+
+def test_dagster_dbt_uses_shadow_profile_by_default(monkeypatch):
+    monkeypatch.delenv("MBTA_WAREHOUSE", raising=False)
+
+    assert definitions.DBT_PROJECT.profiles_dir == (
+        definitions.DBT_PROJECT_DIR / "dagster_profiles"
+    )
+    profile = definitions.DBT_PROJECT.profiles_dir / "profiles.yml"
+    assert "../.dagster/dbt-shadow/warehouse.duckdb" in profile.read_text()
+    assert dagster_warehouse_path() == DEFAULT_DAGSTER_WAREHOUSE.resolve()
+
+
+def test_static_guard_rejects_main_checkout_data_from_a_worktree(monkeypatch):
+    monkeypatch.setenv("MBTA_DATA_DIR", str(PRODUCTION_DATA_DIR))
+
+    with pytest.raises(Failure, match="production data directory"):
+        static_assets._static_data_dir()

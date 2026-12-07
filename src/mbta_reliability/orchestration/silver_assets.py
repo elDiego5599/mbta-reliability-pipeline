@@ -1,8 +1,6 @@
 """Dagster orchestration for hourly silver compaction."""
 
-import os
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 import pyarrow.parquet as pq
 from dagster import (
@@ -21,6 +19,7 @@ from dagster import (
 )
 
 from mbta_reliability.compact import is_hour_closed
+from mbta_reliability.orchestration.shadow_paths import dagster_data_dir
 from mbta_reliability.silver import compact_hour
 
 SILVER_HOURLY_PARTITIONS = HourlyPartitionsDefinition(
@@ -46,7 +45,7 @@ def _compact_feed(context: AssetExecutionContext, feed: str) -> MaterializeResul
     if not is_hour_closed(hour_start, now):
         raise Failure(f"UTC hour {context.partition_key} has not passed the close grace")
 
-    data_dir = Path(os.environ.get("MBTA_DATA_DIR", "data"))
+    data_dir = dagster_data_dir()
     result = compact_hour(data_dir, feed, f"{hour_start:%Y-%m-%d}", hour_start.hour)
     if result is None:
         context.log.info("No bronze snapshots for %s at %s", feed, context.partition_key)

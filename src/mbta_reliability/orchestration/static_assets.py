@@ -9,7 +9,6 @@ import httpx
 from dagster import (
     AssetExecutionContext,
     DefaultScheduleStatus,
-    Failure,
     MaterializeResult,
     MetadataValue,
     ResourceParam,
@@ -19,6 +18,9 @@ from dagster import (
     resource,
 )
 
+from mbta_reliability.orchestration.shadow_paths import (
+    require_shadow_path,
+)
 from mbta_reliability.poller import USER_AGENT
 from mbta_reliability.static import (
     STATIC_HTTP_TIMEOUT_S,
@@ -28,7 +30,6 @@ from mbta_reliability.static import (
 )
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
-PRODUCTION_DATA_DIR = REPOSITORY_ROOT / "data"
 DEFAULT_STATIC_SHADOW_DATA_DIR = REPOSITORY_ROOT / ".dagster" / "static-shadow-data"
 
 
@@ -45,9 +46,7 @@ def static_http_client(_context) -> Iterator[httpx.Client]:
 def _static_data_dir() -> Path:
     configured_data_dir = os.environ.get("MBTA_DATA_DIR")
     data_dir = Path(configured_data_dir) if configured_data_dir else DEFAULT_STATIC_SHADOW_DATA_DIR
-    if data_dir.resolve().is_relative_to(PRODUCTION_DATA_DIR.resolve()):
-        raise Failure("Dagster static shadow cannot write inside the production data directory")
-    return data_dir
+    return require_shadow_path(data_dir, destination="static data directory")
 
 
 @asset(name="static_gtfs")

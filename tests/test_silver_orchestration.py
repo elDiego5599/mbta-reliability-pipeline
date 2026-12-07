@@ -14,10 +14,12 @@ from dagster import (
 from mbta_reliability.compact import main as compact_main
 from mbta_reliability.orchestration import silver_assets
 from mbta_reliability.orchestration.definitions import defs
+from mbta_reliability.orchestration.shadow_paths import PRODUCTION_DATA_DIR
 from mbta_reliability.orchestration.silver_assets import (
     SILVER_ASSETS,
     silver_hourly_schedule,
     silver_trip_updates,
+    silver_vehicle_positions,
 )
 from mbta_reliability.silver import FEEDS, CompactionError, silver_path
 
@@ -60,7 +62,7 @@ def test_dagster_shadow_matches_cli_and_replay_is_idempotent(tmp_path, monkeypat
     )
     assert exit_code == 0
 
-    monkeypatch.setenv("MBTA_DATA_DIR", str(shadow_data))
+    monkeypatch.setenv("MBTA_DAGSTER_DATA_DIR", str(shadow_data))
     result = materialize(SILVER_ASSETS, partition_key=partition)
 
     assert result.success
@@ -99,7 +101,7 @@ def test_silver_schedule_is_stopped_and_targets_previous_closed_hour():
 def test_hour_without_bronze_is_a_successful_no_op(tmp_path, monkeypatch):
     data_dir = tmp_path / "empty"
     (data_dir / "bronze").mkdir(parents=True)
-    monkeypatch.setenv("MBTA_DATA_DIR", str(data_dir))
+    monkeypatch.setenv("MBTA_DAGSTER_DATA_DIR", str(data_dir))
 
     result = materialize(SILVER_ASSETS, partition_key="2026-11-24-20")
 
@@ -118,7 +120,7 @@ def test_failed_compaction_can_be_reexecuted_safely(tmp_path, monkeypatch):
     data_dir = tmp_path / "shadow"
     partition, hour = _copy_fixture_bronze(data_dir)
     date = partition[:10]
-    monkeypatch.setenv("MBTA_DATA_DIR", str(data_dir))
+    monkeypatch.setenv("MBTA_DAGSTER_DATA_DIR", str(data_dir))
     original_compact_hour = silver_assets.compact_hour
     failed = False
 
@@ -141,3 +143,18 @@ def test_failed_compaction_can_be_reexecuted_safely(tmp_path, monkeypatch):
 
     assert replay.success
     assert silver_path(data_dir, "TripUpdates", date, hour).is_file()
+
+
+def test_silver_asset_rejects_production_data_path_before_compaction(monkeypatch):
+    calls = []
+    monkeypatch.setenv("MBTA_DAGSTER_DATA_DIR", str(PRODUCTION_DATA_DIR))
+    monkeypatch.setattr(silver_assets, "compact_hour", lambda *args: calls.append(args))
+
+    result = materialize(
+        [silver_vehicle_positions],
+        partition_key="2026-11-24-20",
+        raise_on_error=False,
+    )
+
+    assert not result.success
+    assert calls == []

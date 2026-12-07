@@ -1,9 +1,9 @@
 import pytest
 from dagster import Failure
 
+from mbta_reliability.orchestration.shadow_paths import PRODUCTION_DATA_DIR
 from mbta_reliability.orchestration.static_assets import (
     DEFAULT_STATIC_SHADOW_DATA_DIR,
-    PRODUCTION_DATA_DIR,
     _static_data_dir,
 )
 
