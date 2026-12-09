@@ -1,11 +1,11 @@
 """Dagster checks for pipeline quality signals not represented as dbt tests."""
 
-import os
 from datetime import UTC, datetime
 from pathlib import Path
 
 from dagster import AssetCheckResult, AssetCheckSeverity, AssetKey, asset_check
 
+from mbta_reliability.orchestration.shadow_paths import dagster_data_dir
 from mbta_reliability.status import freshness
 
 
@@ -30,5 +30,5 @@ def vehicle_positions_freshness_result(data_dir: Path, now: datetime) -> AssetCh
     blocking=False,
 )
 def vehicle_positions_freshness() -> AssetCheckResult:
-    data_dir = Path(os.environ.get("MBTA_DATA_DIR", "data"))
+    data_dir = dagster_data_dir()
     return vehicle_positions_freshness_result(data_dir, datetime.now(UTC))

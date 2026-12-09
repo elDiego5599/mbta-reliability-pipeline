@@ -1,5 +1,6 @@
 """Dagster asset graph for pipeline transformations."""
 
+from collections.abc import Iterator
 from pathlib import Path
 
 from dagster import (
@@ -8,10 +9,15 @@ from dagster import (
     Definitions,
     ScheduleDefinition,
     define_asset_job,
+    resource,
 )
 from dagster_dbt import DbtCliResource, DbtProject, dbt_assets
 
 from mbta_reliability.orchestration.quality_checks import vehicle_positions_freshness
+from mbta_reliability.orchestration.shadow_paths import (
+    dagster_warehouse_environment,
+    dagster_warehouse_path,
+)
 from mbta_reliability.orchestration.silver_assets import (
     SILVER_ASSETS,
     SILVER_HOURLY_JOB,
@@ -26,8 +32,22 @@ from mbta_reliability.orchestration.static_assets import (
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 DBT_PROJECT_DIR = REPOSITORY_ROOT / "dbt"
-DBT_PROJECT = DbtProject(project_dir=DBT_PROJECT_DIR, install_deps=False)
-DBT_PROJECT.prepare_if_dev()
+DBT_DAGSTER_PROFILES_DIR = DBT_PROJECT_DIR / "dagster_profiles"
+DBT_PROJECT = DbtProject(
+    project_dir=DBT_PROJECT_DIR,
+    profiles_dir=DBT_DAGSTER_PROFILES_DIR,
+    install_deps=False,
+)
+with dagster_warehouse_environment(create_parent=False):
+    DBT_PROJECT.prepare_if_dev()
+
+
+@resource
+def shadow_dbt_resource(_context) -> Iterator[DbtCliResource]:
+    """Run dbt with the validated absolute warehouse path for the job lifetime."""
+    with dagster_warehouse_environment():
+        yield DbtCliResource(project_dir=DBT_PROJECT)
+
 
 DBT_BUILD_ARGS = ["build", "--indirect-selection", "cautious"]
 STAGING_SELECT = "path:models/staging assert_silver_row_volume assert_stale_share"
@@ -37,13 +57,18 @@ INTERMEDIATE_SELECT = (
 )
 
 
+def _shadow_dbt_cli(context, dbt: DbtCliResource):
+    dagster_warehouse_path()
+    return dbt.cli(DBT_BUILD_ARGS, context=context)
+
+
 @dbt_assets(
     manifest=DBT_PROJECT.manifest_path,
     select=STAGING_SELECT,
     project=DBT_PROJECT,
 )
 def staging_assets(context, dbt: DbtCliResource):
-    yield from dbt.cli(DBT_BUILD_ARGS, context=context).stream()
+    yield from _shadow_dbt_cli(context, dbt).stream()
 
 
 @dbt_assets(
@@ -52,7 +77,7 @@ def staging_assets(context, dbt: DbtCliResource):
     project=DBT_PROJECT,
 )
 def intermediate_assets(context, dbt: DbtCliResource):
-    yield from dbt.cli(DBT_BUILD_ARGS, context=context).stream()
+    yield from _shadow_dbt_cli(context, dbt).stream()
 
 
 @dbt_assets(
@@ -61,7 +86,7 @@ def intermediate_assets(context, dbt: DbtCliResource):
     project=DBT_PROJECT,
 )
 def marts_assets(context, dbt: DbtCliResource):
-    yield from dbt.cli(DBT_BUILD_ARGS, context=context).stream()
+    yield from _shadow_dbt_cli(context, dbt).stream()
 
 
 DBT_DAILY_JOB = define_asset_job(
@@ -83,7 +108,7 @@ defs = Definitions(
     jobs=[SILVER_HOURLY_JOB, STATIC_DAILY_JOB, DBT_DAILY_JOB],
     schedules=[silver_hourly_schedule, STATIC_DAILY_SCHEDULE, DBT_DAILY_SCHEDULE],
     resources={
-        "dbt": DbtCliResource(project_dir=DBT_PROJECT, profiles_dir=DBT_PROJECT_DIR),
+        "dbt": shadow_dbt_resource,
         "static_http_client": static_http_client,
     },
 )
