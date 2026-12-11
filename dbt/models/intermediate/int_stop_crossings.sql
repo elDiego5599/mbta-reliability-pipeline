@@ -500,6 +500,10 @@ select
     paths.trip_source,
     ranked.vehicle__id,
     ranked.vehicle_count,
+    count(distinct ranked.vehicle__id) over (
+        partition by ranked.service_date, ranked.trip_id
+    ) as selected_vehicle_count,
+    selected_vehicle_count > 1 as is_vehicle_ambiguous,
     ranked.crossing_ts,
     ranked.crossing_method,
     ranked.crossing_uncertainty_s,

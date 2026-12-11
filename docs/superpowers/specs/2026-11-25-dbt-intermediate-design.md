@@ -354,9 +354,21 @@ filter on it. `uses_clamped_report` is true when either report has
 the same trip, the earliest crossing is kept (then the lowest
 `vehicle__id`), with `vehicle_count`.
 
+**Trip vehicle diagnostic (2026-12-11 amendment).** `selected_vehicle_count`
+is the number of distinct non-null `vehicle__id` values among the selected
+checkpoint crossings for one (`service_date`, `trip_id`);
+`is_vehicle_ambiguous` is `selected_vehicle_count > 1`. It is computed after
+the per-stop selection and checkpoint filter and includes both `scheduled` and
+`pattern_match` trips. The same `trip_id` on another service date is a separate
+group. `vehicle_count` remains the candidate count at one stop. This is a
+diagnostic only: it does not change crossing selection or any metric
+eligibility, and it does not establish an assignment error or a legitimate
+vehicle handoff.
+
 Columns: `service_date`, `trip_id`, `stop_sequence`, `stop_id`,
 `station_id`, `checkpoint_id`, `feed_version`, `route_id`, `direction_id`,
 `route_pattern_id`, `trip_source`, `vehicle__id`, `vehicle_count`,
+`selected_vehicle_count`, `is_vehicle_ambiguous`,
 `crossing_ts` (epoch seconds, `DOUBLE`), `crossing_method`,
 `crossing_uncertainty_s`, `before_observation_ts`, `after_observation_ts`,
 `uses_clamped_report`.
