@@ -388,7 +388,10 @@ From spec 6.3, adapted where noted:
   a real bunching case (facts above), so the test and the spec say "not
   negative".
 - `assert_headway_p90_at_least_p50` (error) on the aggregate.
-- `assert_adherence_within_3h` (error) on every adherence row.
+- `assert_adherence_within_3h` (error) on valid adherence rows only
+  (`adherence_status = 'valid'`); high-uncertainty and clamped rows are
+  excluded from this error check. An all-status warning is a separate,
+  unapproved decision.
 - `assert_marts_service_dates_have_active_version` (error) on every fact.
 - `assert_coverage_at_most_one` (error) on the aggregate.
 

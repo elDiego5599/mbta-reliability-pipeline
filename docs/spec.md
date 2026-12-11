@@ -275,6 +275,14 @@ Amended 2026-11-26 for the intermediate models (design
 - **One crossing per trip and stop.** When several vehicles cross the same
   stop of the same trip, the earliest crossing is kept (then the lowest
   `vehicle__id`), and `vehicle_count` records how many vehicles crossed.
+- **Trip vehicle diagnostic.** `selected_vehicle_count` counts distinct
+  selected `vehicle__id` values across the checkpoint crossings of one
+  (`service_date`, `trip_id`); `is_vehicle_ambiguous` is true when that count
+  is greater than one. It includes `scheduled` and `pattern_match` trips and
+  keeps service dates separate. This is a diagnostic attached to each
+  selected crossing, not proof of an assignment error or a vehicle handoff;
+  it does not change metric eligibility. It is distinct from the per-stop
+  candidate count `vehicle_count`.
 
 ### 6.3 Tests
 
@@ -282,8 +290,10 @@ Amended 2026-11-26 for the intermediate models (design
   facts to dims, `accepted_values` on enums such as `current_status`.
 - Singular: headways are not negative (amended 2026-11-26: two vehicles
   can cross a measure point in the same snapshot, so a headway of 0 is a
-  real bunching case, not an error); p90 is at least p50; adherence is within
-  ±3 hours; every service date in marts has a static version.
+  real bunching case, not an error); p90 is at least p50; valid adherence
+  rows are within ±3 hours (`assert_adherence_within_3h` returns only
+  `adherence_status = 'valid'` rows); every service date in marts has a
+  static version.
 - dbt unit tests (dbt 1.8+) on the two pieces of logic most likely to be wrong:
   nearest-rank percentile and crossing interpolation, with hand-computed
   expected rows.

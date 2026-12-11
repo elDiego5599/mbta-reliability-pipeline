@@ -145,6 +145,22 @@ models:
           - accepted_values:
               arguments:
                 values: [scheduled, pattern_match]
+      - name: vehicle_count
+        description: Candidate vehicles with a crossing at this stop, before the earliest crossing is selected.
+        data_tests: [not_null]
+      - name: selected_vehicle_count
+        description: >-
+          Distinct non-null selected vehicle__id values among this trip's
+          selected checkpoint crossings for the same service_date and trip_id.
+          Includes scheduled and pattern_match trips; the same trip_id on
+          another service date is a separate group.
+        data_tests: [not_null]
+      - name: is_vehicle_ambiguous
+        description: >-
+          True when selected_vehicle_count > 1. Diagnostic only: selected
+          crossings came from multiple vehicles; this does not establish an
+          assignment error or a legitimate vehicle handoff.
+        data_tests: [not_null]
 
   - name: int_feed_coverage
     description: One feed and UTC minute of poll coverage.
