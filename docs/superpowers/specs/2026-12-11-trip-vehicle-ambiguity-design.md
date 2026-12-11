@@ -64,10 +64,12 @@ ground truth to tell those cases apart.
   headways. It exposes total and valid counts for these metrics, and reason
   counts for headway clamped and uncertainty exclusions, but no
   ambiguity-specific count.
-- The current `assert_adherence_within_3h` checks only
-  `adherence_status = 'valid'`. That valid-only error semantics is retained
-  for Option A. `docs/spec.md` and the marts design are reconciled to it below.
-  An all-status gross-outlier warning is a separate, unapproved decision.
+- On `main`, `assert_adherence_within_3h` checks every adherence row
+  (`abs(adherence_s) > 10800`). This branch changes that error test to check
+  only `adherence_status = 'valid'`, as approved; `docs/spec.md` and the marts
+  design describe the valid-only policy. High-uncertainty and clamped rows no
+  longer fail this error test. An all-status gross-outlier warning is a
+  separate, unapproved decision.
 
 ## Shadow evidence and its limits
 
@@ -264,11 +266,14 @@ acceptance criteria for them. Do not overload the marginal exclusion counts.
 
 ## Three-hour adherence checks
 
-Current behavior is retained for Option A: `assert_adherence_within_3h` is an
-error test that returns only rows where `adherence_status = 'valid'` and
-`abs(adherence_s) > 10800`. It intentionally does not block the build on
-`high_uncertainty` or `clamped_report` rows. `docs/spec.md` and the marts
-design are updated to describe this valid-only semantics.
+The base `main` behavior is an error test over every adherence row:
+`assert_adherence_within_3h` returns rows where `abs(adherence_s) > 10800`
+regardless of status. This branch changes the approved Option A error test to
+return only rows where `adherence_status = 'valid'` and
+`abs(adherence_s) > 10800`. As a result, `high_uncertainty` and
+`clamped_report` rows no longer fail this error test and do not block the
+build on their adherence magnitude. `docs/spec.md` and the marts design
+describe this valid-only semantics.
 
 An additional warn-only test across **all** statuses is not part of Option A.
 It would add recurring warning volume, and no owner has approved its intended
@@ -294,8 +299,8 @@ shadow row remain visible without restoring a build-blocking failure.
 - Exclusion counts (Option B): marginal `excluded_ambiguous_*_count`; overlap
   remains available through a fact flag. Confirm whether overlapping totals
   are also required.
-- Outlier test: valid-only error retained; all-status warning deferred and
-  unapproved.
+- Outlier test: this branch changes the error test from all-status to
+  valid-only; an all-status warning remains deferred and unapproved.
 - Group-level mixed-vehicle warning: not included in Option A by default.
   Confirm explicitly if a recurring warning with 208 rows per snapshot is
   wanted; the relation remains queryable without it.

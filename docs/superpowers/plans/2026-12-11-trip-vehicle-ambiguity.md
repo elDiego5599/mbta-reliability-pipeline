@@ -59,14 +59,15 @@ this gate.
 - Modify `dbt/models/intermediate/_intermediate.yml`.
 - Modify `dbt/models/intermediate/_unit_tests.yml`.
 - Modify `dbt/tests/assert_crossings_monotonic.sql`.
+- Modify `dbt/tests/assert_adherence_within_3h.sql` to narrow the error test
+  from all-status to `adherence_status = 'valid'`.
 - Amend `docs/superpowers/specs/2026-12-11-trip-vehicle-ambiguity-design.md`
   and this plan.
 - Update `docs/spec.md` and
   `docs/superpowers/specs/2026-11-25-dbt-intermediate-design.md` for the new
   columns.
 - Update `docs/superpowers/specs/2026-11-26-dbt-marts-design.md` for the
-  retained valid-only three-hour check. Do not change
-  `dbt/tests/assert_adherence_within_3h.sql`.
+  valid-only three-hour check.
 
 Add `selected_vehicle_count` and `is_vehicle_ambiguous` to the final selected
 crossing rows in `int_stop_crossings`. `selected_vehicle_count` is the count of
@@ -105,9 +106,12 @@ of approval for Option B.
   row set.
 
 **Acceptance:** fixture assertions prove the signal's grain and distinguish
-candidate count from selected trip vehicle count. No fact or aggregate SQL,
-status, filter or output changes. Existing selected crossings and the
-monotonic warning row count remain unchanged.
+candidate count from selected trip vehicle count. `assert_adherence_within_3h`
+returns only `adherence_status = 'valid'` rows with `abs(adherence_s) >
+10800`, so high-uncertainty and clamped rows no longer fail that error test.
+No fact or aggregate SQL, status, metric-eligibility or output changes; the
+only filter change is the valid-only three-hour error test. Existing selected
+crossings and the monotonic warning row count remain unchanged.
 
 ## Task 2: Propagate ambiguity through fact consumers (deferred, not approved)
 
@@ -176,19 +180,24 @@ non-null and have the documented marginal semantics.
 
 **Files:**
 
-- Keep `dbt/tests/assert_adherence_within_3h.sql` as the existing valid-only
-  error check. Do not change its filter in this stage.
+- Modify `dbt/tests/assert_adherence_within_3h.sql`: on `main` the error test
+  covers every adherence row; this change narrows it to
+  `adherence_status = 'valid'` with `abs(adherence_s) > 10800`.
 - Update `docs/spec.md` and
   `docs/superpowers/specs/2026-11-26-dbt-marts-design.md` to describe the
   valid-only semantics.
 - Do not create an all-status warning in this stage.
 
-**Decision:** an all-status warn-only test for `abs(adherence_s) > 10800` is
-deferred and unapproved. It would add recurring warning volume; its intended
-use and severity need a separate owner decision.
+**Decision:** the approved Option A policy is a valid-only error test.
+`high_uncertainty` and `clamped_report` rows no longer fail that error test.
+An all-status warn-only test for `abs(adherence_s) > 10800` remains deferred
+and unapproved. It would add recurring warning volume; its intended use and
+severity need a separate owner decision.
 
-**Acceptance:** docs and the existing test agree; no test filter or severity
-changes.
+**Acceptance:** `assert_adherence_within_3h` returns only
+`adherence_status = 'valid'` rows with `abs(adherence_s) > 10800`, so
+high-uncertainty and clamped rows do not fail the error test; docs agree, and
+no other test filter or severity changes.
 
 ## Task 5: Verification and final review
 
