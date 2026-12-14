@@ -40,6 +40,48 @@ write anywhere inside the production `data/` directory used by `launchd`.
 `launchd` remains the only production writer until cutover is approved
 separately.
 
+## Isolated Dagster shadow validation
+
+Do not run an end-to-end shadow materialization until every destination below
+resolves under one disposable scratch root outside the checkout and production
+`data/`. Copy required input files into that root; never give a shadow asset a
+writable production data path.
+
+| Surface | Effective path |
+|---|---|
+| Static asset output and dbt source inputs | `MBTA_DATA_DIR`, set to the scratch data directory |
+| Silver assets and the freshness check | `MBTA_DAGSTER_DATA_DIR`, set to that same scratch data directory |
+| dbt warehouse | Absolute `MBTA_WAREHOUSE` path in the scratch root |
+| Dagster run, event and compute logs | Explicit local Dagster instance storage in the scratch root; set `DAGSTER_HOME` there when using the CLI |
+| dbt invocation artifacts and logs | `DBT_TARGET_PATH` scratch directory; dagster-dbt creates a separate invocation subdirectory beneath it and sets `DBT_LOG_PATH` to that invocation directory |
+
+Before each run, resolve and print all paths, then assert that data, warehouse,
+Dagster storage and dbt artifact paths are outside the production `data/` tree.
+Run explicit jobs or asset selections only. Do not start a daemon or enable any
+schedule. Do not change or stop the launchd agents.
+
+Use the following measurements to evaluate repeatability and recovery:
+
+- Materialize one closed UTC silver partition twice. For each feed, compare the
+  Parquet SHA-256, row count, schema and `mbta.bronze_header_ts` metadata across
+  runs, and against the production file as a read-only reference.
+- Materialize static GTFS twice. Confirm the same stored zip SHA-256 and
+  `feed_version` set, with no duplicate version directory. A `304` may update
+  `last_checked_at`; that timestamp is expected to change and is not an
+  idempotency failure.
+- Run the complete dbt asset job twice against the scratch inputs and warehouse.
+  Require both runs to succeed with no errors, then compare dbt test outcomes
+  and row counts for every produced relation. Do not compare DuckDB file bytes.
+- Exercise recovery only in scratch: save a copied bronze input, replace that
+  copy with invalid bytes, and materialize its silver asset expecting failure.
+  Confirm no partial output or `.tmp-*` file remains. Restore the copied input,
+  rerun the asset, and require its output hash and metadata to match the clean
+  baseline. Never corrupt or remove a production file.
+
+Keep all Dagster schedules stopped and `launchd` as the only production writer
+until the owner reviews the recorded paths and results and separately approves
+any cutover.
+
 ## Install
 
 ```bash

@@ -50,6 +50,32 @@ def test_warehouse_defaults_to_dagster_shadow(monkeypatch):
     assert not dagster_warehouse_path().is_relative_to(PRODUCTION_DATA_DIR.resolve())
 
 
+@pytest.mark.parametrize("raise_error", [False, True])
+def test_warehouse_environment_restores_preexisting_value(tmp_path, monkeypatch, raise_error):
+    from mbta_reliability.orchestration import shadow_paths
+
+    previous = tmp_path / "previous.duckdb"
+    shadow = tmp_path / "shadow" / "warehouse.duckdb"
+    monkeypatch.setenv("MBTA_WAREHOUSE", str(previous))
+    monkeypatch.setattr(shadow_paths, "dagster_warehouse_path", lambda: shadow)
+
+    def raise_inside_context():
+        with shadow_paths.dagster_warehouse_environment() as warehouse:
+            assert warehouse == shadow
+            assert os.environ["MBTA_WAREHOUSE"] == str(shadow)
+            raise RuntimeError("sentinel")
+
+    if raise_error:
+        with pytest.raises(RuntimeError, match="sentinel"):
+            raise_inside_context()
+    else:
+        with shadow_paths.dagster_warehouse_environment() as warehouse:
+            assert warehouse == shadow
+            assert os.environ["MBTA_WAREHOUSE"] == str(shadow)
+
+    assert os.environ["MBTA_WAREHOUSE"] == str(previous)
+
+
 @pytest.mark.parametrize(
     "unsafe_path",
     [
