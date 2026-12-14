@@ -52,9 +52,25 @@ header_lateness as (
     from distinct_headers
 ),
 
-reports_with_lateness as (
+reports_with_lateness as materialized (
     select
-        reports.*,
+        reports.service_date,
+        reports.trip_id,
+        reports.vehicle__id,
+        reports.current_stop_sequence,
+        reports.current_status,
+        reports.position__latitude,
+        reports.position__longitude,
+        reports.observation_ts,
+        reports.observation_time_clamped,
+        reports.rn,
+        lag(reports.rn) over (
+            partition by
+                reports.service_date,
+                reports.trip_id,
+                reports.vehicle__id
+            order by reports.rn
+        ) as prev_rn,
         -- Lateness applies when the row's own header_ts gave its time. A
         -- clamped row that inherits an earlier header time gets 0 here; it is
         -- flagged through uses_clamped_report instead.
@@ -77,60 +93,133 @@ vehicles as (
     from reports_with_lateness
 ),
 
-brackets as (
+seq_min_rn as (
+    select
+        service_date,
+        trip_id,
+        vehicle__id,
+        current_stop_sequence as seq,
+        min(rn) as min_rn
+    from reports_with_lateness
+    group by
+        service_date,
+        trip_id,
+        vehicle__id,
+        current_stop_sequence
+),
+
+checkpoint_paths as materialized (
+    select
+        service_date,
+        trip_id,
+        stop_sequence,
+        stop_id,
+        station_id,
+        checkpoint_id,
+        feed_version,
+        route_id,
+        direction_id,
+        route_pattern_id,
+        trip_source,
+        is_last_stop
+    from {{ ref('int_trip_paths') }}
+    where checkpoint_id is not null
+),
+
+-- Compute after_rn (earliest report strictly after stop_sequence) in a single
+-- suffix-minimum pass instead of a correlated lateral scan per stop.
+after_stream as (
     select
         paths.service_date,
         paths.trip_id,
-        paths.stop_sequence,
         vehicles.vehicle__id,
-        after_report.rn as after_rn,
-        before_report.rn as before_rn,
-        stopped_report.rn as stopped_rn,
-        false as terminal_arrival
-    from {{ ref('int_trip_paths') }} as paths
+        paths.stop_sequence as seq,
+        1 as is_stop,
+        null::bigint as min_rn
+    from checkpoint_paths as paths
     inner join vehicles
         on vehicles.service_date = paths.service_date
         and vehicles.trip_id = paths.trip_id
-    cross join lateral (
-        select min(rn) as rn
-        from reports_with_lateness
-        where service_date = paths.service_date
-          and trip_id = paths.trip_id
-          and vehicle__id = vehicles.vehicle__id
-          and current_stop_sequence > paths.stop_sequence
-    ) as after_report
-    cross join lateral (
-        select max(rn) as rn
-        from reports_with_lateness
-        where service_date = paths.service_date
-          and trip_id = paths.trip_id
-          and vehicle__id = vehicles.vehicle__id
-          and rn < after_report.rn
-          and current_stop_sequence <= paths.stop_sequence
-    ) as before_report
-    cross join lateral (
-        select max(rn) as rn
-        from reports_with_lateness
-        where service_date = paths.service_date
-          and trip_id = paths.trip_id
-          and vehicle__id = vehicles.vehicle__id
-          and rn < after_report.rn
-          and current_stop_sequence < paths.stop_sequence
-    ) as lower_report
-    cross join lateral (
-        select max(rn) as rn
-        from reports_with_lateness
-        where service_date = paths.service_date
-          and trip_id = paths.trip_id
-          and vehicle__id = vehicles.vehicle__id
-          and rn < after_report.rn
-          and current_stop_sequence = paths.stop_sequence
-          and current_status = 'STOPPED_AT'
-          and rn > coalesce(lower_report.rn, 0)
-    ) as stopped_report
-    where after_report.rn is not null
-      and before_report.rn is not null
-      and paths.is_last_stop = false
+    where paths.is_last_stop = false
+    union all
+    select
+        service_date,
+        trip_id,
+        vehicle__id,
+        seq,
+        0 as is_stop,
+        min_rn
+    from seq_min_rn
+),
+
+after_brackets as (
+    select
+        service_date,
+        trip_id,
+        seq as stop_sequence,
+        vehicle__id,
+        after_rn
+    from (
+        select
+            service_date,
+            trip_id,
+            vehicle__id,
+            seq,
+            is_stop,
+            min(min_rn) over (
+                partition by service_date, trip_id, vehicle__id
+                order by seq desc, is_stop desc
+                rows between unbounded preceding and 1 preceding
+            ) as after_rn
+        from after_stream
+    )
+    where is_stop = 1
+      and after_rn is not null
+),
+
+brackets_agg as (
+    select
+        b.service_date,
+        b.trip_id,
+        b.stop_sequence,
+        b.vehicle__id,
+        b.after_rn,
+        max(r.rn) as before_rn,
+        max(case when r.current_stop_sequence < b.stop_sequence then r.rn end) as lower_rn,
+        max(case
+            when r.current_stop_sequence = b.stop_sequence
+             and r.current_status = 'STOPPED_AT'
+            then r.rn
+        end) as candidate_stopped_rn
+    from after_brackets as b
+    inner join reports_with_lateness as r
+        on r.service_date = b.service_date
+        and r.trip_id = b.trip_id
+        and r.vehicle__id = b.vehicle__id
+        and r.rn < b.after_rn
+        and r.current_stop_sequence <= b.stop_sequence
+    group by
+        b.service_date,
+        b.trip_id,
+        b.stop_sequence,
+        b.vehicle__id,
+        b.after_rn
+),
+
+brackets as (
+    select
+        service_date,
+        trip_id,
+        stop_sequence,
+        vehicle__id,
+        after_rn,
+        before_rn,
+        case
+            when candidate_stopped_rn > coalesce(lower_rn, 0)
+                then candidate_stopped_rn
+        end as stopped_rn,
+        false as terminal_arrival
+    from brackets_agg
 ),
 
 terminal_brackets as (
@@ -138,35 +227,26 @@ terminal_brackets as (
         paths.service_date,
         paths.trip_id,
         paths.stop_sequence,
-        vehicles.vehicle__id,
+        r.vehicle__id,
         null::bigint as after_rn,
-        before_report.rn as before_rn,
-        stopped_report.rn as stopped_rn,
+        -- Coalesce sentinel -1 so arg_min does not skip null prev_rn when
+        -- the earliest STOPPED_AT report has rn = 1.
+        nullif(arg_min(coalesce(r.prev_rn, -1), r.rn), -1) as before_rn,
+        min(r.rn) as stopped_rn,
         true as terminal_arrival
-    from {{ ref('int_trip_paths') }} as paths
-    inner join vehicles
-        on vehicles.service_date = paths.service_date
-        and vehicles.trip_id = paths.trip_id
-    cross join lateral (
-        select min(rn) as rn
-        from reports_with_lateness
-        where service_date = paths.service_date
-          and trip_id = paths.trip_id
-          and vehicle__id = vehicles.vehicle__id
-          and current_stop_sequence = paths.stop_sequence
-          and current_status = 'STOPPED_AT'
-    ) as stopped_report
-    cross join lateral (
-        select max(rn) as rn
-        from reports_with_lateness
-        where service_date = paths.service_date
-          and trip_id = paths.trip_id
-          and vehicle__id = vehicles.vehicle__id
-          and rn < stopped_report.rn
-    ) as before_report
+    from checkpoint_paths as paths
+    inner join reports_with_lateness as r
+        on r.service_date = paths.service_date
+        and r.trip_id = paths.trip_id
+        and r.current_stop_sequence = paths.stop_sequence
+        and r.current_status = 'STOPPED_AT'
     where paths.is_last_stop = true
-      and stopped_report.rn is not null
-      and before_report.rn is not null
+    group by
+        paths.service_date,
+        paths.trip_id,
+        paths.stop_sequence,
+        r.vehicle__id
+    having nullif(arg_min(coalesce(r.prev_rn, -1), r.rn), -1) is not null
 ),
 
 crossing_reports_normal as (
@@ -262,7 +342,7 @@ path_edges as (
     from {{ ref('int_trip_paths') }} as path
 ),
 
-path_cumulative as (
+path_cumulative as materialized (
     select
         path_edges.*,
         sum(
@@ -287,84 +367,72 @@ path_cumulative as (
     from path_edges
 ),
 
-path_bounds as (
-    select
-        crossing_reports.*,
-        min(case
-                when path.stop_sequence >= crossing_reports.before_seq
-                 and path.stop_sequence < crossing_reports.after_seq
-                 and path.stop_lat is not null
-                 and path.stop_lon is not null
-                then path.stop_sequence
-            end) as first_seq,
-        max(case
-                when path.stop_sequence >= crossing_reports.before_seq
-                 and path.stop_sequence < crossing_reports.after_seq
-                 and path.stop_lat is not null
-                 and path.stop_lon is not null
-                then path.stop_sequence
-            end) as last_seq
+interpolated_intervals as (
+    select distinct
+        service_date,
+        trip_id,
+        before_seq,
+        after_seq
     from crossing_reports
+    where not terminal_arrival
+      and stopped_rn is null
+),
+
+interval_bounds as (
+    select
+        i.service_date,
+        i.trip_id,
+        i.before_seq,
+        i.after_seq,
+        min(path.stop_sequence) as first_seq,
+        max(path.stop_sequence) as last_seq
+    from interpolated_intervals as i
     inner join {{ ref('int_trip_paths') }} as path
-        on path.service_date = crossing_reports.service_date
-        and path.trip_id = crossing_reports.trip_id
+        on path.service_date = i.service_date
+        and path.trip_id = i.trip_id
+        and path.stop_sequence >= i.before_seq
+        and path.stop_sequence < i.after_seq
+        and path.stop_lat is not null
+        and path.stop_lon is not null
     group by
-        crossing_reports.service_date,
-        crossing_reports.trip_id,
-        crossing_reports.stop_sequence,
-        crossing_reports.vehicle__id,
-        crossing_reports.after_rn,
-        crossing_reports.before_rn,
-        crossing_reports.stopped_rn,
-        crossing_reports.before_lat,
-        crossing_reports.before_lon,
-        crossing_reports.before_seq,
-        crossing_reports.before_observation_ts,
-        crossing_reports.before_lateness_s,
-        crossing_reports.before_clamped,
-        crossing_reports.after_lat,
-        crossing_reports.after_lon,
-        crossing_reports.after_seq,
-        crossing_reports.after_observation_ts,
-        crossing_reports.after_lateness_s,
-        crossing_reports.after_clamped,
-        crossing_reports.stopped_observation_ts,
-        crossing_reports.stopped_lateness_s,
-        crossing_reports.stopped_clamped,
-        crossing_reports.terminal_arrival
+        i.service_date,
+        i.trip_id,
+        i.before_seq,
+        i.after_seq
 ),
 
 bounded_values as (
     select
-        path_bounds.*,
-        first_stop.stop_lat as first_lat,
-        first_stop.stop_lon as first_lon,
-        last_stop.stop_lat as last_lat,
-        last_stop.stop_lon as last_lon,
+        crossing_reports.*,
+        first_cum.stop_lat as first_lat,
+        first_cum.stop_lon as first_lon,
+        last_cum.stop_lat as last_lat,
+        last_cum.stop_lon as last_lon,
         first_cum.cum_m as first_cum_m,
         last_cum.cum_m as last_cum_m,
         stop_cum.cum_m as stop_cum_m
-    from path_bounds
-    left join {{ ref('int_trip_paths') }} as first_stop
-        on first_stop.service_date = path_bounds.service_date
-        and first_stop.trip_id = path_bounds.trip_id
-        and first_stop.stop_sequence = path_bounds.first_seq
-    left join {{ ref('int_trip_paths') }} as last_stop
-        on last_stop.service_date = path_bounds.service_date
-        and last_stop.trip_id = path_bounds.trip_id
-        and last_stop.stop_sequence = path_bounds.last_seq
+    from crossing_reports
+    left join interval_bounds
+        on not crossing_reports.terminal_arrival
+        and crossing_reports.stopped_rn is null
+        and interval_bounds.service_date = crossing_reports.service_date
+        and interval_bounds.trip_id = crossing_reports.trip_id
+        and interval_bounds.before_seq = crossing_reports.before_seq
+        and interval_bounds.after_seq = crossing_reports.after_seq
     left join path_cumulative as first_cum
-        on first_cum.service_date = path_bounds.service_date
-        and first_cum.trip_id = path_bounds.trip_id
-        and first_cum.stop_sequence = path_bounds.first_seq
+        on first_cum.service_date = interval_bounds.service_date
+        and first_cum.trip_id = interval_bounds.trip_id
+        and first_cum.stop_sequence = interval_bounds.first_seq
     left join path_cumulative as last_cum
-        on last_cum.service_date = path_bounds.service_date
-        and last_cum.trip_id = path_bounds.trip_id
-        and last_cum.stop_sequence = path_bounds.last_seq
+        on last_cum.service_date = interval_bounds.service_date
+        and last_cum.trip_id = interval_bounds.trip_id
+        and last_cum.stop_sequence = interval_bounds.last_seq
     left join path_cumulative as stop_cum
-        on stop_cum.service_date = path_bounds.service_date
-        and stop_cum.trip_id = path_bounds.trip_id
-        and stop_cum.stop_sequence = path_bounds.stop_sequence
+        on not crossing_reports.terminal_arrival
+        and crossing_reports.stopped_rn is null
+        and stop_cum.service_date = crossing_reports.service_date
+        and stop_cum.trip_id = crossing_reports.trip_id
+        and stop_cum.stop_sequence = crossing_reports.stop_sequence
 ),
 
 candidates as (
@@ -511,9 +579,8 @@ select
     ranked.after_observation_ts,
     ranked.uses_clamped_report
 from ranked
-inner join {{ ref('int_trip_paths') }} as paths
+inner join checkpoint_paths as paths
     on paths.service_date = ranked.service_date
     and paths.trip_id = ranked.trip_id
     and paths.stop_sequence = ranked.stop_sequence
 where ranked.crossing_rank = 1
-  and paths.checkpoint_id is not null
