@@ -621,31 +621,31 @@ unit_tests:
             v.observation_ts::bigint as observation_ts,
             v.observation_time_clamped::boolean as observation_time_clamped
           from (values
-            ('v1', 'T1', '20261125', 1, 'STOPPED_AT', 42.0, -71.0, 1000, 1000, 1000, false),
-            ('v1', 'T1', '20261125', 1, 'STOPPED_AT', 42.0, -71.0, 1030, 1030, 1030, false),
-            ('v1', 'T1', '20261125', 2, 'IN_TRANSIT_TO', 42.0078125, -71.0, 1055, 1060, 1060, false),
-            ('v1', 'T1', '20261125', 3, 'STOPPED_AT', null, -71.0, 1075, 1075, 1075, false),
-            ('v1', 'T1', '20261125', 5, 'IN_TRANSIT_TO', 42.0546875, -71.0, 1100, 1100, 1100, true),
-            ('v2', 'T2', '20261125', 3, 'IN_TRANSIT_TO', 42.0234375, -71.0, 2000, 2000, 2000, false),
-            ('v2', 'T2', '20261125', 4, 'IN_TRANSIT_TO', 42.0390625, -71.0, 2060, 2060, 2060, false),
-            ('a', 'T3', '20261125', 1, 'STOPPED_AT', 42.0, -71.0, 3000, 3000, 3000, false),
-            ('a', 'T3', '20261125', 2, 'IN_TRANSIT_TO', 42.0078125, -71.0, 3040, 3040, 3040, false),
-            ('b', 'T3', '20261125', 1, 'STOPPED_AT', 42.0, -71.0, 2990, 2990, 2990, false),
-            ('b', 'T3', '20261125', 2, 'IN_TRANSIT_TO', 42.0078125, -71.0, 3050, 3050, 3050, false),
-            ('c', 'T3', '20261125', 1, 'STOPPED_AT', 42.0, -71.0, 2990, 2990, 2990, false),
-            ('c', 'T3', '20261125', 2, 'IN_TRANSIT_TO', 42.0078125, -71.0, 3060, 3060, 3060, false),
-            ('v4', 'T4', '20261125', 1, 'STOPPED_AT', 42.0, -71.0, 4000, 4000, 4000, false),
-            ('v4', 'T4', '20261125', 1, 'INCOMING_AT', 42.0, -71.0, 4020, 4020, 4020, false),
-            ('v4', 'T4', '20261125', 2, 'IN_TRANSIT_TO', 42.0078125, -71.0, 4060, 4090, 4060, false)
+            ('v1', 'T1', '20261125', 1, 'STOPPED_AT', 42.0, -71.0, 1795601000, 1795601000, 1795601000, false),
+            ('v1', 'T1', '20261125', 1, 'STOPPED_AT', 42.0, -71.0, 1795601030, 1795601030, 1795601030, false),
+            ('v1', 'T1', '20261125', 2, 'IN_TRANSIT_TO', 42.0078125, -71.0, 1795601055, 1795601060, 1795601060, false),
+            ('v1', 'T1', '20261125', 3, 'STOPPED_AT', null, -71.0, 1795601075, 1795601075, 1795601075, false),
+            ('v1', 'T1', '20261125', 5, 'IN_TRANSIT_TO', 42.0546875, -71.0, 1795601100, 1795601100, 1795601100, true),
+            ('v2', 'T2', '20261125', 3, 'IN_TRANSIT_TO', 42.0234375, -71.0, 1795602000, 1795602000, 1795602000, false),
+            ('v2', 'T2', '20261125', 4, 'IN_TRANSIT_TO', 42.0390625, -71.0, 1795602060, 1795602060, 1795602060, false),
+            ('a', 'T3', '20261125', 1, 'STOPPED_AT', 42.0, -71.0, 1795603000, 1795603000, 1795603000, false),
+            ('a', 'T3', '20261125', 2, 'IN_TRANSIT_TO', 42.0078125, -71.0, 1795603040, 1795603040, 1795603040, false),
+            ('b', 'T3', '20261125', 1, 'STOPPED_AT', 42.0, -71.0, 1795602990, 1795602990, 1795602990, false),
+            ('b', 'T3', '20261125', 2, 'IN_TRANSIT_TO', 42.0078125, -71.0, 1795603050, 1795603050, 1795603050, false),
+            ('c', 'T3', '20261125', 1, 'STOPPED_AT', 42.0, -71.0, 1795602990, 1795602990, 1795602990, false),
+            ('c', 'T3', '20261125', 2, 'IN_TRANSIT_TO', 42.0078125, -71.0, 1795603060, 1795603060, 1795603060, false),
+            ('v4', 'T4', '20261125', 1, 'STOPPED_AT', 42.0, -71.0, 1795604000, 1795604000, 1795604000, false),
+            ('v4', 'T4', '20261125', 1, 'INCOMING_AT', 42.0, -71.0, 1795604020, 1795604020, 1795604020, false),
+            ('v4', 'T4', '20261125', 2, 'IN_TRANSIT_TO', 42.0078125, -71.0, 1795604060, 1795604090, 1795604060, false)
           ) as v(vehicle__id, trip__trip_id, trip__start_date, current_stop_sequence, current_status, position__latitude, position__longitude, timestamp, header_ts, observation_ts, observation_time_clamped)
     expect:
       rows:
-        - {trip_id: 'T1', stop_sequence: 1, checkpoint_id: 'c1', vehicle__id: 'v1', vehicle_count: 1, selected_vehicle_count: 1, is_vehicle_ambiguous: false, crossing_method: 'stopped', crossing_ts: 1030.0, before_observation_ts: 1030, after_observation_ts: 1060, crossing_uncertainty_s: 60.0, uses_clamped_report: false}
-        - {trip_id: 'T1', stop_sequence: 3, checkpoint_id: 'c3', vehicle__id: 'v1', vehicle_count: 1, selected_vehicle_count: 1, is_vehicle_ambiguous: false, crossing_method: 'interpolated', crossing_ts: 1080.0, before_observation_ts: 1060, after_observation_ts: 1100, crossing_uncertainty_s: 70.0, uses_clamped_report: true}
-        - {trip_id: 'T1', stop_sequence: 4, checkpoint_id: 'c4', vehicle__id: 'v1', vehicle_count: 1, selected_vehicle_count: 1, is_vehicle_ambiguous: false, crossing_method: 'interpolated', crossing_ts: 1093.333, before_observation_ts: 1060, after_observation_ts: 1100, crossing_uncertainty_s: 70.0, uses_clamped_report: true}
-        - {trip_id: 'T2', stop_sequence: 3, checkpoint_id: 'c3', vehicle__id: 'v2', vehicle_count: 1, selected_vehicle_count: 1, is_vehicle_ambiguous: false, crossing_method: 'interpolated', crossing_ts: 2030.0, before_observation_ts: 2000, after_observation_ts: 2060, crossing_uncertainty_s: 60.0, uses_clamped_report: false}
-        - {trip_id: 'T3', stop_sequence: 1, checkpoint_id: 'c1', vehicle__id: 'b', vehicle_count: 3, selected_vehicle_count: 1, is_vehicle_ambiguous: false, crossing_method: 'stopped', crossing_ts: 2990.0, before_observation_ts: 2990, after_observation_ts: 3050, crossing_uncertainty_s: 60.0, uses_clamped_report: false}
-        - {trip_id: 'T4', stop_sequence: 1, checkpoint_id: 'c1', vehicle__id: 'v4', vehicle_count: 1, selected_vehicle_count: 1, is_vehicle_ambiguous: false, crossing_method: 'stopped', crossing_ts: 4000.0, before_observation_ts: 4000, after_observation_ts: 4060, crossing_uncertainty_s: 60.0, uses_clamped_report: false}
+        - {trip_id: 'T1', stop_sequence: 1, checkpoint_id: 'c1', vehicle__id: 'v1', vehicle_count: 1, selected_vehicle_count: 1, is_vehicle_ambiguous: false, crossing_method: 'stopped', crossing_ts: 1795601030.0, before_observation_ts: 1795601030, after_observation_ts: 1795601060, crossing_uncertainty_s: 60.0, uses_clamped_report: false}
+        - {trip_id: 'T1', stop_sequence: 3, checkpoint_id: 'c3', vehicle__id: 'v1', vehicle_count: 1, selected_vehicle_count: 1, is_vehicle_ambiguous: false, crossing_method: 'interpolated', crossing_ts: 1795601080.0, before_observation_ts: 1795601060, after_observation_ts: 1795601100, crossing_uncertainty_s: 70.0, uses_clamped_report: true}
+        - {trip_id: 'T1', stop_sequence: 4, checkpoint_id: 'c4', vehicle__id: 'v1', vehicle_count: 1, selected_vehicle_count: 1, is_vehicle_ambiguous: false, crossing_method: 'interpolated', crossing_ts: 1795601093.333, before_observation_ts: 1795601060, after_observation_ts: 1795601100, crossing_uncertainty_s: 70.0, uses_clamped_report: true}
+        - {trip_id: 'T2', stop_sequence: 3, checkpoint_id: 'c3', vehicle__id: 'v2', vehicle_count: 1, selected_vehicle_count: 1, is_vehicle_ambiguous: false, crossing_method: 'interpolated', crossing_ts: 1795602030.0, before_observation_ts: 1795602000, after_observation_ts: 1795602060, crossing_uncertainty_s: 60.0, uses_clamped_report: false}
+        - {trip_id: 'T3', stop_sequence: 1, checkpoint_id: 'c1', vehicle__id: 'b', vehicle_count: 3, selected_vehicle_count: 1, is_vehicle_ambiguous: false, crossing_method: 'stopped', crossing_ts: 1795602990.0, before_observation_ts: 1795602990, after_observation_ts: 1795603050, crossing_uncertainty_s: 60.0, uses_clamped_report: false}
+        - {trip_id: 'T4', stop_sequence: 1, checkpoint_id: 'c1', vehicle__id: 'v4', vehicle_count: 1, selected_vehicle_count: 1, is_vehicle_ambiguous: false, crossing_method: 'stopped', crossing_ts: 1795604000.0, before_observation_ts: 1795604000, after_observation_ts: 1795604060, crossing_uncertainty_s: 60.0, uses_clamped_report: false}
 
   - name: ut_stop_crossings_vehicle_ambiguity
     description: >-
@@ -703,24 +703,24 @@ unit_tests:
             v.observation_ts::bigint as observation_ts,
             v.observation_time_clamped::boolean as observation_time_clamped
           from (values
-            ('v1', 'T_MULTI', '20261125', 1, 'STOPPED_AT', 42.0, -71.0, 1000, 1000, 1000, false),
-            ('v1', 'T_MULTI', '20261125', 2, 'IN_TRANSIT_TO', 42.01, -71.0, 1060, 1060, 1060, false),
-            ('v2', 'T_MULTI', '20261125', 2, 'IN_TRANSIT_TO', 42.01, -71.0, 2000, 2000, 2000, false),
-            ('v2', 'T_MULTI', '20261125', 4, 'IN_TRANSIT_TO', 42.03, -71.0, 2060, 2060, 2060, false),
-            ('v1', 'T_MULTI', '20261126', 1, 'STOPPED_AT', 42.0, -71.0, 3000, 3000, 3000, false),
-            ('v1', 'T_MULTI', '20261126', 2, 'IN_TRANSIT_TO', 42.01, -71.0, 3060, 3060, 3060, false),
-            ('p1', 'T_PATTERN', '20261125', 1, 'STOPPED_AT', 42.0, -71.0, 4000, 4000, 4000, false),
-            ('p1', 'T_PATTERN', '20261125', 2, 'IN_TRANSIT_TO', 42.01, -71.0, 4060, 4060, 4060, false),
-            ('p2', 'T_PATTERN', '20261125', 2, 'IN_TRANSIT_TO', 42.01, -71.0, 5000, 5000, 5000, false),
-            ('p2', 'T_PATTERN', '20261125', 4, 'IN_TRANSIT_TO', 42.03, -71.0, 5060, 5060, 5060, false)
+            ('v1', 'T_MULTI', '20261125', 1, 'STOPPED_AT', 42.0, -71.0, 1795601000, 1795601000, 1795601000, false),
+            ('v1', 'T_MULTI', '20261125', 2, 'IN_TRANSIT_TO', 42.01, -71.0, 1795601060, 1795601060, 1795601060, false),
+            ('v2', 'T_MULTI', '20261125', 2, 'IN_TRANSIT_TO', 42.01, -71.0, 1795602000, 1795602000, 1795602000, false),
+            ('v2', 'T_MULTI', '20261125', 4, 'IN_TRANSIT_TO', 42.03, -71.0, 1795602060, 1795602060, 1795602060, false),
+            ('v1', 'T_MULTI', '20261126', 1, 'STOPPED_AT', 42.0, -71.0, 1795689400, 1795689400, 1795689400, false),
+            ('v1', 'T_MULTI', '20261126', 2, 'IN_TRANSIT_TO', 42.01, -71.0, 1795689460, 1795689460, 1795689460, false),
+            ('p1', 'T_PATTERN', '20261125', 1, 'STOPPED_AT', 42.0, -71.0, 1795604000, 1795604000, 1795604000, false),
+            ('p1', 'T_PATTERN', '20261125', 2, 'IN_TRANSIT_TO', 42.01, -71.0, 1795604060, 1795604060, 1795604060, false),
+            ('p2', 'T_PATTERN', '20261125', 2, 'IN_TRANSIT_TO', 42.01, -71.0, 1795605000, 1795605000, 1795605000, false),
+            ('p2', 'T_PATTERN', '20261125', 4, 'IN_TRANSIT_TO', 42.03, -71.0, 1795605060, 1795605060, 1795605060, false)
           ) as v(vehicle__id, trip__trip_id, trip__start_date, current_stop_sequence, current_status, position__latitude, position__longitude, timestamp, header_ts, observation_ts, observation_time_clamped)
     expect:
       rows:
-        - {service_date: '2026-11-25', trip_id: 'T_MULTI', trip_source: 'scheduled', stop_sequence: 1, checkpoint_id: 'c1', vehicle__id: 'v1', vehicle_count: 1, selected_vehicle_count: 2, is_vehicle_ambiguous: true, crossing_method: 'stopped', crossing_ts: 1000.0, crossing_uncertainty_s: 60.0}
-        - {service_date: '2026-11-25', trip_id: 'T_MULTI', trip_source: 'scheduled', stop_sequence: 3, checkpoint_id: 'c3', vehicle__id: 'v2', vehicle_count: 1, selected_vehicle_count: 2, is_vehicle_ambiguous: true, crossing_method: 'interpolated', crossing_ts: 2030.0, crossing_uncertainty_s: 60.0}
-        - {service_date: '2026-11-26', trip_id: 'T_MULTI', trip_source: 'scheduled', stop_sequence: 1, checkpoint_id: 'c1', vehicle__id: 'v1', vehicle_count: 1, selected_vehicle_count: 1, is_vehicle_ambiguous: false, crossing_method: 'stopped', crossing_ts: 3000.0, crossing_uncertainty_s: 60.0}
-        - {service_date: '2026-11-25', trip_id: 'T_PATTERN', trip_source: 'pattern_match', stop_sequence: 1, checkpoint_id: 'c1', vehicle__id: 'p1', vehicle_count: 1, selected_vehicle_count: 2, is_vehicle_ambiguous: true, crossing_method: 'stopped', crossing_ts: 4000.0, crossing_uncertainty_s: 60.0}
-        - {service_date: '2026-11-25', trip_id: 'T_PATTERN', trip_source: 'pattern_match', stop_sequence: 3, checkpoint_id: 'c3', vehicle__id: 'p2', vehicle_count: 1, selected_vehicle_count: 2, is_vehicle_ambiguous: true, crossing_method: 'interpolated', crossing_ts: 5030.0, crossing_uncertainty_s: 60.0}
+        - {service_date: '2026-11-25', trip_id: 'T_MULTI', trip_source: 'scheduled', stop_sequence: 1, checkpoint_id: 'c1', vehicle__id: 'v1', vehicle_count: 1, selected_vehicle_count: 2, is_vehicle_ambiguous: true, crossing_method: 'stopped', crossing_ts: 1795601000.0, crossing_uncertainty_s: 60.0}
+        - {service_date: '2026-11-25', trip_id: 'T_MULTI', trip_source: 'scheduled', stop_sequence: 3, checkpoint_id: 'c3', vehicle__id: 'v2', vehicle_count: 1, selected_vehicle_count: 2, is_vehicle_ambiguous: true, crossing_method: 'interpolated', crossing_ts: 1795602030.0, crossing_uncertainty_s: 60.0}
+        - {service_date: '2026-11-26', trip_id: 'T_MULTI', trip_source: 'scheduled', stop_sequence: 1, checkpoint_id: 'c1', vehicle__id: 'v1', vehicle_count: 1, selected_vehicle_count: 1, is_vehicle_ambiguous: false, crossing_method: 'stopped', crossing_ts: 1795689400.0, crossing_uncertainty_s: 60.0}
+        - {service_date: '2026-11-25', trip_id: 'T_PATTERN', trip_source: 'pattern_match', stop_sequence: 1, checkpoint_id: 'c1', vehicle__id: 'p1', vehicle_count: 1, selected_vehicle_count: 2, is_vehicle_ambiguous: true, crossing_method: 'stopped', crossing_ts: 1795604000.0, crossing_uncertainty_s: 60.0}
+        - {service_date: '2026-11-25', trip_id: 'T_PATTERN', trip_source: 'pattern_match', stop_sequence: 3, checkpoint_id: 'c3', vehicle__id: 'p2', vehicle_count: 1, selected_vehicle_count: 2, is_vehicle_ambiguous: true, crossing_method: 'interpolated', crossing_ts: 1795605030.0, crossing_uncertainty_s: 60.0}
 
   - name: ut_trip_paths_half_share
     description: >-
@@ -865,13 +865,13 @@ unit_tests:
             v.observation_ts::bigint as observation_ts,
             v.observation_time_clamped::boolean as observation_time_clamped
           from (values
-            ('vp', 'TPOLY', '20261125', 1, 'IN_TRANSIT_TO', 42.0, -71.0, 1000, 1000, 1000, false),
-            ('vp', 'TPOLY', '20261125', 4, 'IN_TRANSIT_TO', 42.02, -71.0, 1060, 1060, 1060, false)
+            ('vp', 'TPOLY', '20261125', 1, 'IN_TRANSIT_TO', 42.0, -71.0, 1795601000, 1795601000, 1795601000, false),
+            ('vp', 'TPOLY', '20261125', 4, 'IN_TRANSIT_TO', 42.02, -71.0, 1795601060, 1795601060, 1795601060, false)
           ) as v(vehicle__id, trip__trip_id, trip__start_date, current_stop_sequence, current_status, position__latitude, position__longitude, timestamp, header_ts, observation_ts, observation_time_clamped)
     expect:
       rows:
-        - {trip_id: 'TPOLY', stop_sequence: 1, checkpoint_id: 'c1', crossing_ts: 1000.0}
-        - {trip_id: 'TPOLY', stop_sequence: 3, checkpoint_id: 'c3', crossing_ts: 1048.016}
+        - {trip_id: 'TPOLY', stop_sequence: 1, checkpoint_id: 'c1', crossing_ts: 1795601000.0}
+        - {trip_id: 'TPOLY', stop_sequence: 3, checkpoint_id: 'c3', crossing_ts: 1795601048.016}
 
   - name: ut_stop_crossings_report_order
     description: >-
@@ -917,13 +917,13 @@ unit_tests:
             v.observation_ts::bigint as observation_ts,
             v.observation_time_clamped::boolean as observation_time_clamped
           from (values
-            ('vo', 'TORDER', '20261125', 1, 'STOPPED_AT', 42.0, -71.0, 1000, 1000, 1000, false),
-            ('vo', 'TORDER', '20261125', 2, 'IN_TRANSIT_TO', 42.01, -71.0, 1030, 1090, 1030, false),
-            ('vo', 'TORDER', '20261125', 2, 'IN_TRANSIT_TO', 42.01, -71.0, 1060, 1060, 1060, false)
+            ('vo', 'TORDER', '20261125', 1, 'STOPPED_AT', 42.0, -71.0, 1795601000, 1795601000, 1795601000, false),
+            ('vo', 'TORDER', '20261125', 2, 'IN_TRANSIT_TO', 42.01, -71.0, 1795601030, 1795601090, 1795601030, false),
+            ('vo', 'TORDER', '20261125', 2, 'IN_TRANSIT_TO', 42.01, -71.0, 1795601060, 1795601060, 1795601060, false)
           ) as v(vehicle__id, trip__trip_id, trip__start_date, current_stop_sequence, current_status, position__latitude, position__longitude, timestamp, header_ts, observation_ts, observation_time_clamped)
     expect:
       rows:
-        - {trip_id: 'TORDER', stop_sequence: 1, checkpoint_id: 'c1', crossing_method: 'stopped', crossing_ts: 1000.0, before_observation_ts: 1000, after_observation_ts: 1030, crossing_uncertainty_s: 30.0}
+        - {trip_id: 'TORDER', stop_sequence: 1, checkpoint_id: 'c1', crossing_method: 'stopped', crossing_ts: 1795601000.0, before_observation_ts: 1795601000, after_observation_ts: 1795601030, crossing_uncertainty_s: 30.0}
 
   - name: ut_stop_crossings_zero_length
     description: >-
@@ -969,12 +969,12 @@ unit_tests:
             v.observation_ts::bigint as observation_ts,
             v.observation_time_clamped::boolean as observation_time_clamped
           from (values
-            ('vz', 'TZERO', '20261125', 1, 'IN_TRANSIT_TO', 42.0, -71.0, 1000, 1000, 1000, false),
-            ('vz', 'TZERO', '20261125', 2, 'IN_TRANSIT_TO', 42.0, -71.0, 1060, 1060, 1060, false)
+            ('vz', 'TZERO', '20261125', 1, 'IN_TRANSIT_TO', 42.0, -71.0, 1795601000, 1795601000, 1795601000, false),
+            ('vz', 'TZERO', '20261125', 2, 'IN_TRANSIT_TO', 42.0, -71.0, 1795601060, 1795601060, 1795601060, false)
           ) as v(vehicle__id, trip__trip_id, trip__start_date, current_stop_sequence, current_status, position__latitude, position__longitude, timestamp, header_ts, observation_ts, observation_time_clamped)
     expect:
       rows:
-        - {trip_id: 'TZERO', stop_sequence: 1, checkpoint_id: 'c1', crossing_method: 'interpolated', crossing_ts: 1030.0}
+        - {trip_id: 'TZERO', stop_sequence: 1, checkpoint_id: 'c1', crossing_method: 'interpolated', crossing_ts: 1795601030.0}
 
   - name: ut_stop_crossings_feed_lateness
     description: >-
@@ -1019,9 +1019,9 @@ unit_tests:
             v.observation_ts::bigint as observation_ts,
             v.observation_time_clamped::boolean as observation_time_clamped
           from (values
-            ('a', 'TLATE', '20261125', 1, 'IN_TRANSIT_TO', 42.0, -71.0, 1000, 1000, 1000, false),
-            ('a', 'TLATE', '20261125', 2, 'IN_TRANSIT_TO', 42.01, -71.0, 1050, 1060, 1060, false),
-            ('b', 'TB', '20261125', 1, 'IN_TRANSIT_TO', 42.0, -71.0, 1020, 1030, 1030, false)
+            ('a', 'TLATE', '20261125', 1, 'IN_TRANSIT_TO', 42.0, -71.0, 1795601000, 1795601000, 1795601000, false),
+            ('a', 'TLATE', '20261125', 2, 'IN_TRANSIT_TO', 42.01, -71.0, 1795601050, 1795601060, 1795601060, false),
+            ('b', 'TB', '20261125', 1, 'IN_TRANSIT_TO', 42.0, -71.0, 1795601020, 1795601030, 1795601030, false)
           ) as v(vehicle__id, trip__trip_id, trip__start_date, current_stop_sequence, current_status, position__latitude, position__longitude, timestamp, header_ts, observation_ts, observation_time_clamped)
     expect:
       rows:
@@ -1070,14 +1070,14 @@ unit_tests:
             v.observation_ts::bigint as observation_ts,
             v.observation_time_clamped::boolean as observation_time_clamped
           from (values
-            ('vc', 'TCLAMP', '20261125', 1, 'IN_TRANSIT_TO', 42.0, -71.0, 1020, 1050, 1050, false),
-            ('vc', 'TCLAMP', '20261125', 1, 'STOPPED_AT', 42.0, -71.0, 1040, 1040, 1050, true),
-            ('vc', 'TCLAMP', '20261125', 1, 'INCOMING_AT', 42.0, -71.0, 1055, 1055, 1055, false),
-            ('vc', 'TCLAMP', '20261125', 2, 'IN_TRANSIT_TO', 42.01, -71.0, 1060, 1060, 1060, false)
+            ('vc', 'TCLAMP', '20261125', 1, 'IN_TRANSIT_TO', 42.0, -71.0, 1795601020, 1795601050, 1795601050, false),
+            ('vc', 'TCLAMP', '20261125', 1, 'STOPPED_AT', 42.0, -71.0, 1795601040, 1795601040, 1795601050, true),
+            ('vc', 'TCLAMP', '20261125', 1, 'INCOMING_AT', 42.0, -71.0, 1795601055, 1795601055, 1795601055, false),
+            ('vc', 'TCLAMP', '20261125', 2, 'IN_TRANSIT_TO', 42.01, -71.0, 1795601060, 1795601060, 1795601060, false)
           ) as v(vehicle__id, trip__trip_id, trip__start_date, current_stop_sequence, current_status, position__latitude, position__longitude, timestamp, header_ts, observation_ts, observation_time_clamped)
     expect:
       rows:
-        - {trip_id: 'TCLAMP', stop_sequence: 1, checkpoint_id: 'c1', crossing_method: 'stopped', crossing_ts: 1050.0, before_observation_ts: 1050, uses_clamped_report: true}
+        - {trip_id: 'TCLAMP', stop_sequence: 1, checkpoint_id: 'c1', crossing_method: 'stopped', crossing_ts: 1795601050.0, before_observation_ts: 1795601050, uses_clamped_report: true}
 
   - name: ut_stop_crossings_backward
     description: >-
@@ -1124,13 +1124,13 @@ unit_tests:
             v.observation_ts::bigint as observation_ts,
             v.observation_time_clamped::boolean as observation_time_clamped
           from (values
-            ('vb', 'TBACK', '20261125', 2, 'STOPPED_AT', 42.01, -71.0, 1000, 1000, 1000, false),
-            ('vb', 'TBACK', '20261125', 1, 'IN_TRANSIT_TO', 42.0, -71.0, 1030, 1030, 1030, false),
-            ('vb', 'TBACK', '20261125', 3, 'IN_TRANSIT_TO', 42.02, -71.0, 1090, 1090, 1090, false)
+            ('vb', 'TBACK', '20261125', 2, 'STOPPED_AT', 42.01, -71.0, 1795601000, 1795601000, 1795601000, false),
+            ('vb', 'TBACK', '20261125', 1, 'IN_TRANSIT_TO', 42.0, -71.0, 1795601030, 1795601030, 1795601030, false),
+            ('vb', 'TBACK', '20261125', 3, 'IN_TRANSIT_TO', 42.02, -71.0, 1795601090, 1795601090, 1795601090, false)
           ) as v(vehicle__id, trip__trip_id, trip__start_date, current_stop_sequence, current_status, position__latitude, position__longitude, timestamp, header_ts, observation_ts, observation_time_clamped)
     expect:
       rows:
-        - {trip_id: 'TBACK', stop_sequence: 2, checkpoint_id: 'c2', vehicle__id: 'vb', vehicle_count: 1, crossing_method: 'interpolated', crossing_ts: 1060.0, before_observation_ts: 1030, after_observation_ts: 1090, crossing_uncertainty_s: 60.0, uses_clamped_report: false}
+        - {trip_id: 'TBACK', stop_sequence: 2, checkpoint_id: 'c2', vehicle__id: 'vb', vehicle_count: 1, crossing_method: 'interpolated', crossing_ts: 1795601060.0, before_observation_ts: 1795601030, after_observation_ts: 1795601090, crossing_uncertainty_s: 60.0, uses_clamped_report: false}
 
   - name: ut_stop_crossings_null_stop_coords
     description: >-
@@ -1177,13 +1177,13 @@ unit_tests:
             v.observation_ts::bigint as observation_ts,
             v.observation_time_clamped::boolean as observation_time_clamped
           from (values
-            ('vn', 'TNUL', '20261125', 1, 'IN_TRANSIT_TO', 42.0, -71.0, 1000, 1000, 1000, false),
-            ('vn', 'TNUL', '20261125', 4, 'IN_TRANSIT_TO', 42.02, -71.0, 1060, 1060, 1060, false)
+            ('vn', 'TNUL', '20261125', 1, 'IN_TRANSIT_TO', 42.0, -71.0, 1795601000, 1795601000, 1795601000, false),
+            ('vn', 'TNUL', '20261125', 4, 'IN_TRANSIT_TO', 42.02, -71.0, 1795601060, 1795601060, 1795601060, false)
           ) as v(vehicle__id, trip__trip_id, trip__start_date, current_stop_sequence, current_status, position__latitude, position__longitude, timestamp, header_ts, observation_ts, observation_time_clamped)
     expect:
       rows:
-        - {trip_id: 'TNUL', stop_sequence: 1, checkpoint_id: 'c1', vehicle__id: 'vn', vehicle_count: 1, crossing_method: 'interpolated', crossing_ts: 1000.0, before_observation_ts: 1000, after_observation_ts: 1060, crossing_uncertainty_s: 60.0, uses_clamped_report: false}
-        - {trip_id: 'TNUL', stop_sequence: 3, checkpoint_id: 'c3', vehicle__id: 'vn', vehicle_count: 1, crossing_method: 'interpolated', crossing_ts: 1030.0, before_observation_ts: 1000, after_observation_ts: 1060, crossing_uncertainty_s: 60.0, uses_clamped_report: false}
+        - {trip_id: 'TNUL', stop_sequence: 1, checkpoint_id: 'c1', vehicle__id: 'vn', vehicle_count: 1, crossing_method: 'interpolated', crossing_ts: 1795601000.0, before_observation_ts: 1795601000, after_observation_ts: 1795601060, crossing_uncertainty_s: 60.0, uses_clamped_report: false}
+        - {trip_id: 'TNUL', stop_sequence: 3, checkpoint_id: 'c3', vehicle__id: 'vn', vehicle_count: 1, crossing_method: 'interpolated', crossing_ts: 1795601030.0, before_observation_ts: 1795601000, after_observation_ts: 1795601060, crossing_uncertainty_s: 60.0, uses_clamped_report: false}
 
   - name: ut_stop_crossings_terminal
     description: >-
@@ -1236,17 +1236,73 @@ unit_tests:
             v.observation_ts::bigint as observation_ts,
             v.observation_time_clamped::boolean as observation_time_clamped
           from (values
-            ('v5', 'T4', '20261125', 3, 'IN_TRANSIT_TO', 42.03125, -71.0, 4000, 4000, 4000, false),
-            ('v5', 'T4', '20261125', 3, 'STOPPED_AT', 42.03125, -71.0, 4030, 4030, 4030, false),
-            ('v5', 'T4', '20261125', 3, 'STOPPED_AT', 42.03125, -71.0, 4060, 4060, 4060, false),
-            ('v6', 'T5', '20261125', 3, 'IN_TRANSIT_TO', 42.03125, -71.0, 5000, 5000, 5000, false),
-            ('v6', 'T5', '20261125', 3, 'IN_TRANSIT_TO', 42.03125, -71.0, 5030, 5030, 5030, false),
-            ('v7', 'T6', '20261125', 3, 'STOPPED_AT', 42.03125, -71.0, 6000, 6000, 6000, false),
-            ('v7', 'T6', '20261125', 3, 'STOPPED_AT', 42.03125, -71.0, 6030, 6030, 6030, false)
+            ('v5', 'T4', '20261125', 3, 'IN_TRANSIT_TO', 42.03125, -71.0, 1795604000, 1795604000, 1795604000, false),
+            ('v5', 'T4', '20261125', 3, 'STOPPED_AT', 42.03125, -71.0, 1795604030, 1795604030, 1795604030, false),
+            ('v5', 'T4', '20261125', 3, 'STOPPED_AT', 42.03125, -71.0, 1795604060, 1795604060, 1795604060, false),
+            ('v6', 'T5', '20261125', 3, 'IN_TRANSIT_TO', 42.03125, -71.0, 1795605000, 1795605000, 1795605000, false),
+            ('v6', 'T5', '20261125', 3, 'IN_TRANSIT_TO', 42.03125, -71.0, 1795605030, 1795605030, 1795605030, false),
+            ('v7', 'T6', '20261125', 3, 'STOPPED_AT', 42.03125, -71.0, 1795606000, 1795606000, 1795606000, false),
+            ('v7', 'T6', '20261125', 3, 'STOPPED_AT', 42.03125, -71.0, 1795606030, 1795606030, 1795606030, false)
           ) as v(vehicle__id, trip__trip_id, trip__start_date, current_stop_sequence, current_status, position__latitude, position__longitude, timestamp, header_ts, observation_ts, observation_time_clamped)
     expect:
       rows:
-        - {trip_id: 'T4', stop_sequence: 3, checkpoint_id: 'c3', vehicle__id: 'v5', vehicle_count: 1, crossing_method: 'terminal_arrival', crossing_ts: 4030.0, before_observation_ts: 4000, after_observation_ts: 4030, crossing_uncertainty_s: 30.0, uses_clamped_report: false}
+        - {trip_id: 'T4', stop_sequence: 3, checkpoint_id: 'c3', vehicle__id: 'v5', vehicle_count: 1, crossing_method: 'terminal_arrival', crossing_ts: 1795604030.0, before_observation_ts: 1795604000, after_observation_ts: 1795604030, crossing_uncertainty_s: 30.0, uses_clamped_report: false}
+
+  - name: ut_stop_crossings_ignores_prior_local_date_reports
+    description: >-
+      Reports whose America/New_York observation date precedes trip__start_date
+      are ignored, while post-midnight GTFS >24:00 reports on the next local
+      date are retained for the prior service_date.
+    model: int_stop_crossings
+    given:
+      - input: ref('int_trip_paths')
+        format: sql
+        rows: |
+          select
+            p.service_date::date as service_date,
+            p.trip_id::varchar as trip_id,
+            p.feed_version::varchar as feed_version,
+            p.route_id::varchar as route_id,
+            p.direction_id::integer as direction_id,
+            p.route_pattern_id::varchar as route_pattern_id,
+            p.trip_source::varchar as trip_source,
+            p.stop_sequence::integer as stop_sequence,
+            p.stop_id::varchar as stop_id,
+            p.station_id::varchar as station_id,
+            p.checkpoint_id::varchar as checkpoint_id,
+            p.stop_lat::double as stop_lat,
+            p.stop_lon::double as stop_lon,
+            p.is_last_stop::boolean as is_last_stop
+          from (values
+            ('2026-12-10', 'T_PRIOR', 'V', '111', 1, 'P', 'scheduled', 22, '2829', 'place-2829', 'cacom', 42.39, -71.03, false),
+            ('2026-12-10', 'T_PRIOR', 'V', '111', 1, 'P', 'scheduled', 23, '8309', 'place-8309', 'hayms', 42.36, -71.05, true),
+            ('2026-12-09', 'T_LATE', 'V', '111', 1, 'P', 'scheduled', 1, 's1', 'place-s1', 'c1', 42.36, -71.05, false),
+            ('2026-12-09', 'T_LATE', 'V', '111', 1, 'P', 'scheduled', 2, 's2', 'place-s2', 'c2', 42.37, -71.05, true)
+          ) as p(service_date, trip_id, feed_version, route_id, direction_id, route_pattern_id, trip_source, stop_sequence, stop_id, station_id, checkpoint_id, stop_lat, stop_lon, is_last_stop)
+      - input: ref('stg_vehicle_positions')
+        format: sql
+        rows: |
+          select
+            v.vehicle__id::varchar as vehicle__id,
+            v.trip__trip_id::varchar as trip__trip_id,
+            v.trip__start_date::varchar as trip__start_date,
+            v.current_stop_sequence::integer as current_stop_sequence,
+            v.current_status::varchar as current_status,
+            v.position__latitude::double as position__latitude,
+            v.position__longitude::double as position__longitude,
+            v.timestamp::bigint as timestamp,
+            v.header_ts::bigint as header_ts,
+            v.observation_ts::bigint as observation_ts,
+            v.observation_time_clamped::boolean as observation_time_clamped
+          from (values
+            ('y2027', 'T_PRIOR', '20261210', 22, 'STOPPED_AT', 42.39, -71.03, 1796862797, 1796862809, 1796862797, false),
+            ('y2027', 'T_PRIOR', '20261210', 23, 'IN_TRANSIT_TO', 42.36, -71.05, 1796862837, 1796862841, 1796862837, false),
+            ('v_late', 'T_LATE', '20261209', 1, 'STOPPED_AT', 42.36, -71.05, 1796880600, 1796880605, 1796880600, false),
+            ('v_late', 'T_LATE', '20261209', 2, 'IN_TRANSIT_TO', 42.37, -71.05, 1796880660, 1796880665, 1796880660, false)
+          ) as v(vehicle__id, trip__trip_id, trip__start_date, current_stop_sequence, current_status, position__latitude, position__longitude, timestamp, header_ts, observation_ts, observation_time_clamped)
+    expect:
+      rows:
+        - {service_date: '2026-12-09', trip_id: 'T_LATE', stop_sequence: 1, checkpoint_id: 'c1', vehicle__id: 'v_late', vehicle_count: 1, crossing_method: 'stopped', crossing_ts: 1796880600.0, before_observation_ts: 1796880600, after_observation_ts: 1796880660, crossing_uncertainty_s: 60.0, uses_clamped_report: false}
 
   - name: ut_feed_coverage
     description: >-

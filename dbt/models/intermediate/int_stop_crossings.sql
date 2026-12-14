@@ -34,6 +34,8 @@ with reports as (
       and vp.position__latitude is not null
       and vp.position__longitude is not null
       and vp.observation_ts is not null
+      and (to_timestamp(vp.observation_ts) at time zone 'America/New_York')::date
+          >= strptime(vp.trip__start_date, '%Y%m%d')::date
 ),
 
 distinct_headers as (
