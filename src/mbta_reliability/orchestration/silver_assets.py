@@ -98,6 +98,7 @@ SILVER_ASSETS = (silver_vehicle_positions, silver_trip_updates, silver_alerts)
 SILVER_HOURLY_JOB = define_asset_job(
     name="silver_hourly_job",
     selection=AssetSelection.assets(*SILVER_ASSETS),
+    tags={"silver_compaction": "hourly"},
 )
 
 

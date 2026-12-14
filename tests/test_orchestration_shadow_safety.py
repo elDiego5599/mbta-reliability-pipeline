@@ -156,3 +156,144 @@ def test_static_guard_rejects_main_checkout_data_from_a_worktree(monkeypatch):
 
     with pytest.raises(Failure, match="production data directory"):
         static_assets._static_data_dir()
+
+
+def test_invalid_dagster_mode_is_rejected(monkeypatch):
+    from mbta_reliability.orchestration import shadow_paths
+
+    monkeypatch.setenv("MBTA_DAGSTER_MODE", "staging")
+    with pytest.raises(Failure, match="MBTA_DAGSTER_MODE"):
+        shadow_paths.dagster_mode()
+
+
+def test_production_mode_requires_explicit_env_and_main_checkout(tmp_path, monkeypatch):
+    from mbta_reliability.orchestration import shadow_paths
+
+    main_root = tmp_path / "main-repo"
+    main_root.mkdir()
+    other_root = tmp_path / "worktree-repo"
+    other_root.mkdir()
+    prod_data = main_root / "data"
+    prod_data.mkdir()
+    prod_warehouse = prod_data / "warehouse.duckdb"
+
+    monkeypatch.setenv("MBTA_DAGSTER_MODE", "production")
+
+    # (c) non-main worktree raises Failure even with valid paths
+    monkeypatch.setattr(shadow_paths, "REPOSITORY_ROOT", other_root)
+    monkeypatch.setattr(shadow_paths, "_main_checkout_root", lambda: main_root)
+    monkeypatch.setenv("MBTA_DAGSTER_DATA_DIR", str(prod_data))
+    monkeypatch.setenv("MBTA_WAREHOUSE", str(prod_warehouse))
+    monkeypatch.delenv("MBTA_DATA_DIR", raising=False)
+    with pytest.raises(Failure, match="main checkout"):
+        shadow_paths.dagster_data_dir()
+
+    # Simulate main checkout
+    monkeypatch.setattr(shadow_paths, "REPOSITORY_ROOT", main_root)
+
+    # (a) unset MBTA_WAREHOUSE or MBTA_DAGSTER_DATA_DIR raises Failure
+    monkeypatch.delenv("MBTA_WAREHOUSE", raising=False)
+    with pytest.raises(Failure, match="MBTA_WAREHOUSE"):
+        shadow_paths.dagster_warehouse_path()
+
+    monkeypatch.setenv("MBTA_WAREHOUSE", str(prod_warehouse))
+    monkeypatch.delenv("MBTA_DAGSTER_DATA_DIR", raising=False)
+    with pytest.raises(Failure, match="MBTA_DAGSTER_DATA_DIR"):
+        shadow_paths.dagster_data_dir()
+
+    # (b) mismatched MBTA_DAGSTER_DATA_DIR vs MBTA_DATA_DIR raises Failure
+    monkeypatch.setenv("MBTA_DAGSTER_DATA_DIR", str(prod_data))
+    monkeypatch.setenv("MBTA_DATA_DIR", str(tmp_path / "other-data"))
+    with pytest.raises(Failure, match="MBTA_DATA_DIR"):
+        shadow_paths.dagster_data_dir()
+
+    # (d) valid main-checkout production paths succeed and restore both env vars
+    monkeypatch.setenv("MBTA_DATA_DIR", str(prod_data))
+    assert shadow_paths.dagster_data_dir() == prod_data.resolve()
+    assert shadow_paths.dagster_warehouse_path() == prod_warehouse.resolve()
+
+    prev_wh = str(tmp_path / "prev.duckdb")
+    prev_dd = str(prod_data)
+    monkeypatch.setenv("MBTA_WAREHOUSE", prev_wh)
+    monkeypatch.setenv("MBTA_DATA_DIR", prev_dd)
+    monkeypatch.setattr(shadow_paths, "dagster_warehouse_path", lambda: prod_warehouse.resolve())
+
+    with shadow_paths.dagster_warehouse_environment() as wh:
+        assert wh == prod_warehouse.resolve()
+        assert os.environ["MBTA_WAREHOUSE"] == str(prod_warehouse.resolve())
+        assert os.environ["MBTA_DATA_DIR"] == str(prod_data.resolve())
+    assert os.environ["MBTA_WAREHOUSE"] == prev_wh
+    assert os.environ["MBTA_DATA_DIR"] == prev_dd
+
+    def raise_in_env():
+        with shadow_paths.dagster_warehouse_environment():
+            assert os.environ["MBTA_DATA_DIR"] == str(prod_data.resolve())
+            raise RuntimeError("boom")
+
+    with pytest.raises(RuntimeError, match="boom"):
+        raise_in_env()
+    assert os.environ["MBTA_WAREHOUSE"] == prev_wh
+    assert os.environ["MBTA_DATA_DIR"] == prev_dd
+
+
+def test_manifest_freshness_validation(tmp_path):
+    import json
+    import time
+
+    from mbta_reliability.orchestration.shadow_paths import validate_manifest_freshness
+
+    dbt_dir = tmp_path / "dbt"
+    models_dir = dbt_dir / "models" / "staging"
+    models_dir.mkdir(parents=True)
+    target_dir = dbt_dir / "target"
+    target_dir.mkdir()
+
+    project_yml = dbt_dir / "dbt_project.yml"
+    sources_yml = models_dir / "_sources.yml"
+    manifest_json = target_dir / "manifest.json"
+
+    project_yml.write_text("name: mbta\n")
+    sources_yml.write_text("version: 2\n")
+    time.sleep(0.02)
+    manifest_json.write_text(
+        json.dumps(
+            {
+                "sources": {
+                    "source.mbta.silver.vehicle_positions": {
+                        "meta": {"external_location": "read_parquet('/data/silver/*.parquet')"}
+                    }
+                }
+            }
+        )
+    )
+
+    # Fresh manifest passes in both shadow and production
+    validate_manifest_freshness(dbt_dir, manifest_json, mode="shadow")
+    validate_manifest_freshness(dbt_dir, manifest_json, mode="production")
+
+    # Stale manifest (source file newer than manifest.json) fails
+    time.sleep(0.02)
+    sources_yml.write_text("version: 2\n# updated\n")
+    with pytest.raises(Failure, match="stale"):
+        validate_manifest_freshness(dbt_dir, manifest_json, mode="shadow")
+
+    # Temp external_location in production mode fails
+    time.sleep(0.02)
+    manifest_json.write_text(
+        json.dumps(
+            {
+                "sources": {
+                    "source.mbta.silver.vehicle_positions": {
+                        "meta": {
+                            "external_location": (
+                                "read_parquet('/private/var/folders/xx/silver/*.parquet')"
+                            )
+                        }
+                    }
+                }
+            }
+        )
+    )
+    validate_manifest_freshness(dbt_dir, manifest_json, mode="shadow")
+    with pytest.raises(Failure, match="temp"):
+        validate_manifest_freshness(dbt_dir, manifest_json, mode="production")

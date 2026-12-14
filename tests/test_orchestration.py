@@ -1,6 +1,14 @@
 from datetime import UTC, datetime
 
-from dagster import AssetKey, DefaultScheduleStatus, Definitions
+import pyarrow as pa
+import pyarrow.parquet as pq
+from dagster import (
+    AllPartitionMapping,
+    AssetKey,
+    DefaultScheduleStatus,
+    Definitions,
+    in_process_executor,
+)
 
 from mbta_reliability.orchestration.definitions import (
     DBT_DAILY_JOB,
@@ -10,9 +18,21 @@ from mbta_reliability.orchestration.definitions import (
     defs,
 )
 from mbta_reliability.orchestration.quality_checks import (
+    silver_missing_bronze_result,
+    static_versions_valid_result,
     vehicle_positions_freshness_result,
 )
-from mbta_reliability.orchestration.silver_assets import SILVER_ASSETS, SILVER_HOURLY_PARTITIONS
+from mbta_reliability.orchestration.silver_assets import (
+    SILVER_ASSETS,
+    SILVER_HOURLY_JOB,
+    SILVER_HOURLY_PARTITIONS,
+)
+from mbta_reliability.orchestration.static_assets import (
+    STATIC_DAILY_JOB,
+    STATIC_SOURCE_TABLES,
+)
+from mbta_reliability.silver import silver_path
+from mbta_reliability.static import VERSIONS_SCHEMA, static_dir
 
 
 def test_dagster_definitions_are_loadable() -> None:
@@ -112,3 +132,122 @@ def test_vehicle_positions_freshness_check_passes_at_five_minute_boundary(
     assert result.passed
     assert result.severity.value == "WARN"
     assert result.metadata["age_seconds"].value == 300
+
+
+def test_silver_and_static_assets_are_linked_to_dbt_staging_models() -> None:
+    graph = defs.resolve_asset_graph()
+
+    silver_links = {
+        "silver_vehicle_positions": AssetKey(["staging", "stg_vehicle_positions"]),
+        "silver_trip_updates": AssetKey(["staging", "stg_trip_updates"]),
+        "silver_alerts": AssetKey(["staging", "stg_alerts"]),
+    }
+    for silver_name, stg_key in silver_links.items():
+        silver_key = AssetKey([silver_name])
+        assert stg_key in graph.get(silver_key).child_keys
+        assert silver_key in graph.get(stg_key).parent_keys
+
+    assert len(STATIC_SOURCE_TABLES) == 9
+    for table_name in STATIC_SOURCE_TABLES:
+        static_key = AssetKey(["static", table_name])
+        stg_key = AssetKey(["staging", f"stg_static__{table_name}"])
+        assert graph.get(static_key).is_executable is True
+        assert stg_key in graph.get(static_key).child_keys
+        assert static_key in graph.get(stg_key).parent_keys
+
+    assert graph.get(AssetKey(["ops", "fetch_log"])).is_executable is False
+
+
+def test_hourly_silver_to_unpartitioned_dbt_uses_all_partition_mapping() -> None:
+    graph = defs.resolve_asset_graph()
+    mapping = graph.get_partition_mapping(
+        AssetKey(["staging", "stg_vehicle_positions"]),
+        AssetKey(["silver_vehicle_positions"]),
+    )
+    assert isinstance(mapping, AllPartitionMapping)
+
+    selected = DBT_DAILY_JOB.selection.resolve(graph)
+    assert not any(key.path[0].startswith("silver_") for key in selected)
+
+
+def test_dbt_daily_job_uses_in_process_executor_and_concurrency_tags() -> None:
+    assert DBT_DAILY_JOB.executor_def == in_process_executor
+    assert DBT_DAILY_JOB.tags == {"duckdb_writer": "warehouse"}
+    assert SILVER_HOURLY_JOB.tags == {"silver_compaction": "hourly"}
+    assert STATIC_DAILY_JOB.tags == {"static_sync": "daily"}
+
+
+def test_static_versions_check_fails_on_missing_or_empty_parquet(tmp_path) -> None:
+    missing = static_versions_valid_result(tmp_path)
+    assert not missing.passed
+    assert missing.severity.value == "ERROR"
+
+    sdir = static_dir(tmp_path)
+    sdir.mkdir(parents=True, exist_ok=True)
+    versions_file = sdir / "versions.parquet"
+
+    empty_table = pa.table(
+        {field.name: pa.array([], type=field.type) for field in VERSIONS_SCHEMA},
+        schema=VERSIONS_SCHEMA,
+    )
+    pq.write_table(empty_table, versions_file)
+    empty_res = static_versions_valid_result(tmp_path)
+    assert not empty_res.passed
+    assert empty_res.severity.value == "ERROR"
+
+    now = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+    valid_table = pa.table(
+        {
+            "sha12": ["abc123def456"],
+            "sha256": ["abc123def456" * 5 + "abcd"],
+            "feed_version": ["2026-12-01"],
+            "feed_start_date": ["20261201"],
+            "feed_end_date": ["20261231"],
+            "zip_bytes": [1024],
+            "etag": ['"e1"'],
+            "last_modified": ["Mon, 01 Dec 2026 00:00:00 GMT"],
+            "first_seen_at": [now],
+            "last_checked_at": [now],
+        },
+        schema=VERSIONS_SCHEMA,
+    )
+    pq.write_table(valid_table, versions_file)
+    valid_res = static_versions_valid_result(tmp_path)
+    assert valid_res.passed
+    assert valid_res.severity.value == "ERROR"
+
+    specs = {spec.name: spec for d in defs.asset_checks for spec in d.check_specs}
+    assert specs["static_versions_valid"].blocking is True
+    assert specs["static_versions_valid"].asset_key == AssetKey(["static", "versions"])
+
+
+def test_silver_missing_bronze_check(tmp_path) -> None:
+    now = datetime(2026, 12, 1, 12, 15, tzinfo=UTC)
+    clean_res = silver_missing_bronze_result(tmp_path, "VehiclePositions", now=now)
+    assert clean_res.passed
+    assert clean_res.severity.value == "WARN"
+
+    fetch_log = tmp_path / "fetch_log" / "date=2026-12-01"
+    fetch_log.mkdir(parents=True)
+    closed_hour_ts = datetime(2026, 12, 1, 10, 30, tzinfo=UTC).timestamp()
+    (fetch_log / "fetch.jsonl").write_text(
+        f'{{"feed":"VehiclePositions","attempt_at":{closed_hour_ts},"outcome":"written"}}\n'
+    )
+
+    missing_res = silver_missing_bronze_result(tmp_path, "VehiclePositions", now=now)
+    assert not missing_res.passed
+    assert missing_res.severity.value == "WARN"
+
+    spath = silver_path(tmp_path, "VehiclePositions", "2026-12-01", 10)
+    spath.parent.mkdir(parents=True, exist_ok=True)
+    pq.write_table(pa.table({"x": [1]}), spath)
+
+    present_res = silver_missing_bronze_result(tmp_path, "VehiclePositions", now=now)
+    assert present_res.passed
+    assert present_res.severity.value == "WARN"
+
+    specs = {spec.name: spec for d in defs.asset_checks for spec in d.check_specs}
+    for feed_asset in ("silver_vehicle_positions", "silver_trip_updates", "silver_alerts"):
+        check_name = f"{feed_asset}_missing_bronze"
+        assert check_name in specs
+        assert specs[check_name].blocking is False

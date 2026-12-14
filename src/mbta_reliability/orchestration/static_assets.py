@@ -1,25 +1,27 @@
 """Dagster orchestration for the daily static GTFS version sync."""
 
-import os
 from collections.abc import Iterator
 from datetime import UTC, datetime
-from pathlib import Path
 
 import httpx
 from dagster import (
     AssetExecutionContext,
+    AssetKey,
+    AssetOut,
+    AssetSelection,
     DefaultScheduleStatus,
     MaterializeResult,
     MetadataValue,
     ResourceParam,
     ScheduleDefinition,
-    asset,
     define_asset_job,
+    multi_asset,
     resource,
 )
 
 from mbta_reliability.orchestration.shadow_paths import (
-    require_shadow_path,
+    DEFAULT_DAGSTER_STATIC_DATA_DIR,
+    dagster_static_data_dir,
 )
 from mbta_reliability.poller import USER_AGENT
 from mbta_reliability.static import (
@@ -29,8 +31,20 @@ from mbta_reliability.static import (
     version_dir,
 )
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_STATIC_SHADOW_DATA_DIR = REPOSITORY_ROOT / ".dagster" / "static-shadow-data"
+DEFAULT_STATIC_SHADOW_DATA_DIR = DEFAULT_DAGSTER_STATIC_DATA_DIR
+_static_data_dir = dagster_static_data_dir
+
+STATIC_SOURCE_TABLES = (
+    "calendar",
+    "calendar_dates",
+    "route_patterns",
+    "routes",
+    "shapes",
+    "stop_times",
+    "stops",
+    "trips",
+    "versions",
+)
 
 
 @resource
@@ -43,47 +57,49 @@ def static_http_client(_context) -> Iterator[httpx.Client]:
         yield client
 
 
-def _static_data_dir() -> Path:
-    configured_data_dir = os.environ.get("MBTA_DATA_DIR")
-    data_dir = Path(configured_data_dir) if configured_data_dir else DEFAULT_STATIC_SHADOW_DATA_DIR
-    return require_shadow_path(data_dir, destination="static data directory")
-
-
-@asset(name="static_gtfs")
+@multi_asset(
+    name="static_gtfs",
+    outs={table: AssetOut(key=AssetKey(["static", table])) for table in STATIC_SOURCE_TABLES},
+)
 def static_gtfs(
     context: AssetExecutionContext,
     static_http_client: ResourceParam[httpx.Client],
-) -> MaterializeResult:
+) -> Iterator[MaterializeResult]:
     """Sync one static GTFS version without replacing previously stored versions."""
-    data_dir = _static_data_dir()
+    data_dir = dagster_static_data_dir()
     result = sync_static(
         static_http_client,
         data_dir,
         now=lambda: datetime.now(UTC),
     )
     target = version_dir(data_dir, result.sha12)
+    versions_path = static_dir(data_dir) / "versions.parquet"
     context.log.info(
         "Static GTFS %s: feed_version=%s sha12=%s",
         result.outcome,
         result.feed_version,
         result.sha12,
     )
-    return MaterializeResult(
-        metadata={
-            "outcome": result.outcome,
-            "sha12": result.sha12,
-            "feed_version": result.feed_version,
-            "tables": result.tables,
-            "version_path": MetadataValue.path(str(target)),
-            "versions_path": MetadataValue.path(str(static_dir(data_dir) / "versions.parquet")),
-        }
-    )
+    shared_metadata = {
+        "outcome": result.outcome,
+        "sha12": result.sha12,
+        "feed_version": result.feed_version,
+        "tables": result.tables,
+        "version_path": MetadataValue.path(str(target)),
+        "versions_path": MetadataValue.path(str(versions_path)),
+    }
+    for table in STATIC_SOURCE_TABLES:
+        yield MaterializeResult(
+            asset_key=AssetKey(["static", table]),
+            metadata=shared_metadata,
+        )
 
 
 STATIC_ASSETS = (static_gtfs,)
 STATIC_DAILY_JOB = define_asset_job(
     name="static_daily_job",
-    selection=STATIC_ASSETS,
+    selection=AssetSelection.assets(*STATIC_ASSETS),
+    tags={"static_sync": "daily"},
 )
 STATIC_DAILY_SCHEDULE = ScheduleDefinition(
     name="static_daily_schedule",

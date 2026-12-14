@@ -9,6 +9,7 @@ from mbta_reliability.orchestration.definitions import defs
 from mbta_reliability.orchestration.static_assets import (
     STATIC_ASSETS,
     STATIC_DAILY_SCHEDULE,
+    STATIC_SOURCE_TABLES,
     static_gtfs,
 )
 from mbta_reliability.static import static_dir, version_dir
@@ -132,5 +133,6 @@ def test_failed_shadow_sync_can_be_retried_without_partial_version(tmp_path, gtf
 def test_static_asset_is_registered_in_dagster_definitions():
     specs = {spec.key.to_user_string() for spec in defs.resolve_all_asset_specs()}
 
-    assert "static_gtfs" in specs
+    expected = {f"static/{table}" for table in STATIC_SOURCE_TABLES}
+    assert expected <= specs
     assert static_gtfs in STATIC_ASSETS

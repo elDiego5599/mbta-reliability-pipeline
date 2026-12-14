@@ -1,0 +1,15 @@
+run_coordinator:
+  module: dagster.core.run_coordinator
+  class: QueuedRunCoordinator
+  config:
+    max_concurrent_runs: 2
+    tag_concurrency_limits:
+      - key: "duckdb_writer"
+        value: "warehouse"
+        limit: 1
+      - key: "silver_compaction"
+        value: "hourly"
+        limit: 1
+      - key: "static_sync"
+        value: "daily"
+        limit: 1
