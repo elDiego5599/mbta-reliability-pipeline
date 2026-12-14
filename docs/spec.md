@@ -1,6 +1,6 @@
 # Specification
 
-Status: draft for review, 2026-11-24.
+Status: phases 1 and 2 implemented; phases 3 and 4 in progress (2026-12-14).
 
 ## 1. Goal
 
@@ -97,22 +97,27 @@ the extra vehicles are on layover or deadhead and still report).
 | Sunday | 320,580 | 404,000 | 0.81 M |
 | **Month** (21 + 4.5 + 4.5 days) | | | **≈ 38 M** |
 
-Storage per month at 30 s polling:
+Measured storage snapshot over 20 UTC dates (`2026-11-25` to `2026-12-14`,
+including Mac sleep gaps; `mbta-prune` remains in dry-run so bronze covers all
+20 days; this is a point-in-time snapshot, not an SLA):
 
-| Layer | Per day | Per month | Kept |
+| Layer | Measured 20 days | Measured avg / day | Kept |
 |---|---|---|---|
-| Bronze vehicle positions (zstd protobuf) | 93 MB | 2.8 GB | 14 days |
-| Bronze trip updates every 5 min | 77 MB | 2.3 GB | 14 days |
-| Bronze alerts, on change | under 10 MB | under 0.3 GB | 14 days |
-| Silver Parquet, all feeds | about 40 MB (estimate) | about 1.2 GB | forever |
-| Marts | under 5 MB | under 0.1 GB | forever |
+| Bronze vehicle positions (zstd protobuf) | 243.8 MiB (10,859 files) | 12.2 MiB | 14 days |
+| Bronze trip updates every 5 min | 309.8 MiB (1,717 files) | 15.5 MiB | 14 days |
+| Bronze alerts, on change | 373.7 MiB (5,528 files) | 18.7 MiB | 14 days |
+| Silver Parquet, all feeds | 321.9 MiB (47.3 M rows total) | 16.1 MiB | forever |
+| Static GTFS (stored versions) | 340.8 MiB | varies on change | forever |
+| Marts | under 5 MB (estimate) | under 0.2 MB | forever |
 
-Steady-state disk use is about 2.5 GB of bronze plus 1.2 GB of silver per month
-kept. The Mac has 28 GB free. The silver estimate is replaced by a measured
-figure at the end of phase 1.
-
-These numbers are an estimate from one afternoon sample. Phase 1 closes only
-after a full week of real counts replaces them in this table.
+As of 2026-12-14 (`make status`), total disk use under `data/` is 961.8 MiB
+bronze, 324.5 MiB silver, 340.8 MiB static, and 6.1 MiB logs, with 17.6 GiB
+free on the Mac. Original 2026-11-24 full-coverage estimates projected 2.8 GB
+and 2.3 GB per month for bronze positions and trip updates; measured averages
+above are lower because of Mac sleep gaps, while alerts are higher (18.7 MiB
+per day) due to frequent ETag changes. Note that hour `2026-11-25T15` lacks
+`mbta.bronze_header_ts` metadata because it was compacted before commit
+`2c52fcc` (verified cell-for-cell identical to a fresh recompaction).
 
 ## 4. Ingestion (phase 1)
 
@@ -191,6 +196,7 @@ service day.
 | intermediate | `int_static_active_version` | one service date, the `feed_version` in effect |
 | intermediate | `int_scheduled_stop_times` | one scheduled stop time on a service date |
 | intermediate | `int_measure_points` | one route, direction and chosen timepoint |
+| intermediate | `int_trip_paths` | one trip and its matched or scheduled stop sequence |
 | intermediate | `int_stop_crossings` | one trip crossing one stop, with estimated time |
 | intermediate | `int_feed_coverage` | one feed and minute, with fetch success |
 | intermediate | `int_shape_stop_distances` | one timepoint stop on one shape in one static version, with distance along the shape |
@@ -365,17 +371,19 @@ Dagster ([ADR 0004](adr/0004-dagster-over-airflow.md)) with software-defined
 assets:
 
 - `silver_vehicle_positions`, `silver_trip_updates`, `silver_alerts`: hourly
-  partitions, materialised at :05 for the previous hour.
-- `static_gtfs`: daily, materialised when the ETag changes.
+  UTC partitions, materialised at :05 UTC for the previous closed hour.
+- `static_gtfs`: daily at 04:00 `America/Bogota`, checks ETag and writes a new
+  version only when the zip bytes change.
 - dbt models loaded as assets through `dagster-dbt` and rebuilt daily from the
   full history. Keep them unpartitioned while they materialize full-history
   tables; add daily partitions together with idempotent incremental models.
-- Run the dbt schedule at 04:40 `America/Bogota`, after the existing 04:00
-  static check and 04:10 compaction. Keep it stopped until Dagster is deployed
-  and a temporary-warehouse run confirms the timing. Keep the poller and
-  existing launchd jobs in place during this dbt-only step; when compaction or
-  static assets move to Dagster, disable their launchd schedules before
-  enabling the Dagster equivalents.
+- Run the dbt schedule at 04:40 `America/Bogota`, after the 04:00
+  `America/Bogota` static check and hourly `:05` UTC compaction. All Dagster
+  schedules stay `STOPPED` by default and shadow path guards block production
+  `data/` writes until isolated validation and staged cutover are approved.
+  Keep the poller and existing `launchd` jobs in place until each writer is
+  explicitly cut over; disable a writer's `launchd` agent before enabling its
+  Dagster schedule.
 - Asset checks for data quality (section 9) run with the asset they check;
   error-severity checks block downstream marts for that run; warning checks
   remain visible without blocking them.
@@ -438,9 +446,9 @@ keeps working if the dashboard is down.
 
 | Phase | Delivers | Done when |
 |---|---|---|
-| 1. Ingestion | Poller, bronze, fetch log, compaction to silver, static versioning, launchd unit, pytest suite, CI | Seven days of data collected with coverage reported, and the volume table in section 3 replaced by measured numbers |
-| 2. dbt | Staging, intermediate and marts with tests and unit tests | `dbt build` green on real data; headways for 3 hand-checked routes match a manual calculation |
-| 3. Orchestration | Dagster assets, schedules and asset checks | One week of unattended daily runs with checks green or explained |
+| 1. Ingestion (done) | Poller, bronze, fetch log, compaction to silver, static versioning, launchd unit, pytest suite, CI | Seven days of data collected with coverage reported, and the volume table in section 3 replaced by measured numbers |
+| 2. dbt (done) | Staging, intermediate and marts with tests and unit tests | `dbt build` green on real data; headways for 3 hand-checked routes match a manual calculation |
+| 3. Orchestration (active) | Dagster assets, schedules and asset checks | Dagster owns silver compaction, static GTFS sync, and dbt after isolated checks pass and each writer is cut over without overlap; poller stays in launchd and prune stays dry-run |
 | 4. Dashboard and findings | Evidence static site on the DuckDB marts, README findings, validation against LAMP | Public dashboard linked; four weeks of findings; agreement with MBTA data reported |
 
 ## 14. Open questions

@@ -72,7 +72,7 @@ flowchart LR
 | `compact` | Parses one hour of bronze snapshots into one Parquet file per feed, dropping exact duplicates. Overwrites that hour. | launchd agent hourly at :10 (`--pending`) until Dagster takes over at phase 3. | `silver/` |
 | `static` | Downloads `MBTA_GTFS.zip` when its ETag changes and stores each `feed_version` as Parquet. | launchd agent daily at 04:00 local time until Dagster takes over. | `static/` |
 | `prune` | Deletes bronze snapshots older than 14 days once their silver hour lists them, recompacting first when it does not. | launchd agent daily at 04:30 local time, dry run until the owner switches on `--apply`. | `bronze/` (deletes only), `silver/` (recompaction) |
-| dbt project | Staging, intermediate and mart models in DuckDB, plus tests. | Dagster, after each daily partition closes. | `warehouse.duckdb` |
+| dbt project | Staging, intermediate and mart models in DuckDB, plus tests. | `make dbt-build` / CI fixture today; Dagster daily at 04:40 `America/Bogota` (unpartitioned) after phase 3 cutover. | `warehouse.duckdb` |
 | Dashboard | Evidence project that queries the aggregated DuckDB marts and builds a static site; query results are embedded in the build. | Daily static build, published on free hosting (GitHub Pages first choice). | Static site |
 
 The poller is deliberately **outside** the orchestrator. A 30 second loop is a

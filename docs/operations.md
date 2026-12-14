@@ -198,7 +198,11 @@ With `--apply` the lines read `deleted N files` and `recompacted: N files`.
 
 ### Dry run first
 
-The agent runs without `--apply`, so it only reports. Nothing is eligible before about 2026-12-09, 14 days after collection started. Once eligible hours appear, read `data/logs/prune.log` and check that every `would delete` hour has silver, that `kept:` and `left:` lines are understood, and that no hour younger than 14 days is listed. To try it by hand:
+The agent runs without `--apply`, so it only reports. Hours became eligible
+starting 2026-12-09 (14 days after collection began), and `prune` intentionally
+remains in dry-run mode through phase 3 cutover. Read `data/logs/prune.log` and
+check that every `would delete` hour has silver, that `kept:` and `left:` lines
+are understood, and that no hour younger than 14 days is listed. To try it by hand:
 
 ```bash
 uv run mbta-prune --data-dir data

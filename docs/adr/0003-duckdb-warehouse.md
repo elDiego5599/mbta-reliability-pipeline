@@ -37,9 +37,11 @@ the marts the dashboard reads (ADR 0006). There is no second warehouse.
 - The volume fits on one machine, so a cloud warehouse adds an account, an
   export and a second copy of the marts to keep in sync, with nothing the
   metrics need in return.
-- The only writer besides dbt is compaction, which runs before dbt in the same
-  orchestrated job. The single-writer limit never bites, because the poller
-  writes files, not DuckDB.
+- The poller and hourly compaction write Parquet files, never DuckDB, so dbt
+  is the only writer to `warehouse.duckdb`. Runs are serialized
+  (`in_process_executor` and `QueuedRunCoordinator` in Dagster), and Evidence
+  reads the marts read-only after dbt finishes, so the single-writer limit never
+  bites.
 - Postgres would work at this size, but it adds a server to run and tune and
   brings no capability the metrics need. It is the right choice when an
   application serves live queries with many writers, which this project does
@@ -64,5 +66,7 @@ BigQuery fully if billing were ever enabled. On 2026-11-25 the owner replaced
 Looker Studio with Evidence on DuckDB (ADR 0006), and BigQuery and the daily
 export left the plan.
 
-Open question: whether dbt models should still prefer portable SQL over
-DuckDB-only syntax now that BigQuery is no longer a target.
+Decision on portable SQL (2026-12-14): **DuckDB-only**. Now that BigQuery is
+no longer a target, dbt models use DuckDB SQL directly (such as `ignore nulls`,
+`lateral`, and `strptime`) rather than constraining queries to a portable
+subset.
