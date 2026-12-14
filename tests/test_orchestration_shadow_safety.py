@@ -6,6 +6,7 @@ from dagster import Failure, build_resources
 from mbta_reliability.orchestration import definitions, static_assets
 from mbta_reliability.orchestration.shadow_paths import (
     DEFAULT_DAGSTER_DATA_DIR,
+    DEFAULT_DAGSTER_STATIC_DATA_DIR,
     DEFAULT_DAGSTER_WAREHOUSE,
     PRODUCTION_DATA_DIR,
     dagster_data_dir,
@@ -287,6 +288,91 @@ def test_manifest_freshness_validation(tmp_path):
                         "meta": {
                             "external_location": (
                                 "read_parquet('/private/var/folders/xx/silver/*.parquet')"
+                            )
+                        }
+                    }
+                }
+            }
+        )
+    )
+    validate_manifest_freshness(dbt_dir, manifest_json, mode="shadow")
+    with pytest.raises(Failure, match="temp"):
+        validate_manifest_freshness(dbt_dir, manifest_json, mode="production")
+
+
+def test_default_shadow_data_dir_is_unified() -> None:
+    assert DEFAULT_DAGSTER_DATA_DIR == DEFAULT_DAGSTER_STATIC_DATA_DIR
+    assert DEFAULT_DAGSTER_DATA_DIR.name == "shadow-data"
+
+
+def test_main_checkout_root_uses_first_worktree_even_when_detached_or_branched(
+    tmp_path, monkeypatch
+) -> None:
+    import subprocess
+
+    from mbta_reliability.orchestration import shadow_paths
+
+    primary = tmp_path / "primary-checkout"
+    primary.mkdir()
+    secondary = tmp_path / "secondary-worktree"
+    secondary.mkdir()
+
+    porcelain = (
+        f"worktree {primary}\n"
+        "HEAD abcdef1234567890\n"
+        "detached\n"
+        "\n"
+        f"worktree {secondary}\n"
+        "HEAD 1234567890abcdef\n"
+        "branch refs/heads/feature/x\n"
+    )
+    monkeypatch.setattr(subprocess, "check_output", lambda *args, **kwargs: porcelain)
+
+    assert shadow_paths._main_checkout_root() == primary.resolve()
+
+
+def test_manifest_freshness_watches_macros_and_rejects_dagster_paths(tmp_path) -> None:
+    import json
+    import time
+
+    from mbta_reliability.orchestration.shadow_paths import validate_manifest_freshness
+
+    dbt_dir = tmp_path / "dbt"
+    (dbt_dir / "models").mkdir(parents=True)
+    macros_dir = dbt_dir / "macros"
+    macros_dir.mkdir()
+    tests_dir = dbt_dir / "tests"
+    tests_dir.mkdir()
+    profiles_dir = dbt_dir / "dagster_profiles"
+    profiles_dir.mkdir()
+    target_dir = dbt_dir / "target"
+    target_dir.mkdir()
+
+    (dbt_dir / "dbt_project.yml").write_text("name: mbta\n")
+    macro_file = macros_dir / "custom.sql"
+    macro_file.write_text("{% macro m() %}{% endmacro %}\n")
+    manifest_json = target_dir / "manifest.json"
+    time.sleep(0.02)
+    manifest_json.write_text(json.dumps({"sources": {}}))
+
+    validate_manifest_freshness(dbt_dir, manifest_json, mode="shadow")
+
+    # Modifying a macro makes the manifest stale
+    time.sleep(0.02)
+    macro_file.write_text("{% macro m() %}select 1{% endmacro %}\n")
+    with pytest.raises(Failure, match="stale"):
+        validate_manifest_freshness(dbt_dir, manifest_json, mode="shadow")
+
+    # .dagster external_location is rejected in production mode
+    time.sleep(0.02)
+    manifest_json.write_text(
+        json.dumps(
+            {
+                "sources": {
+                    "source.mbta.silver.vehicle_positions": {
+                        "meta": {
+                            "external_location": (
+                                "read_parquet('/repo/.dagster/shadow-data/silver/*.parquet')"
                             )
                         }
                     }

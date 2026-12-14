@@ -16,6 +16,9 @@ from mbta_reliability.orchestration.definitions import (
     INTERMEDIATE_SELECT,
     STAGING_SELECT,
     defs,
+    intermediate_assets,
+    marts_assets,
+    staging_assets,
 )
 from mbta_reliability.orchestration.quality_checks import (
     silver_missing_bronze_result,
@@ -175,6 +178,12 @@ def test_dbt_daily_job_uses_in_process_executor_and_concurrency_tags() -> None:
     assert DBT_DAILY_JOB.tags == {"duckdb_writer": "warehouse"}
     assert SILVER_HOURLY_JOB.tags == {"silver_compaction": "hourly"}
     assert STATIC_DAILY_JOB.tags == {"static_sync": "daily"}
+
+
+def test_definitions_and_dbt_assets_protect_adhoc_ui_runs() -> None:
+    assert defs.executor == in_process_executor
+    for dbt_asset_def in (staging_assets, intermediate_assets, marts_assets):
+        assert dbt_asset_def.op.tags.get("duckdb_writer") == "warehouse"
 
 
 def test_static_versions_check_fails_on_missing_or_empty_parquet(tmp_path) -> None:

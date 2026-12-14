@@ -57,6 +57,9 @@ writable production data path.
 
 Before each run, resolve and print all paths, then assert that data, warehouse,
 Dagster storage and dbt artifact paths are outside the production `data/` tree.
+Copy `ops/dagster/dagster.yaml` into `$DAGSTER_HOME/dagster.yaml` before
+starting `dagster-daemon` or `dagster-webserver` so `QueuedRunCoordinator`
+concurrency limits apply.
 Run explicit jobs or asset selections only. Do not start a daemon or enable any
 schedule. Do not change or stop the launchd agents.
 

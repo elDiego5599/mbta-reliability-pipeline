@@ -12,8 +12,8 @@ from dagster import Failure
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 DBT_PROJECT_DIR = REPOSITORY_ROOT / "dbt"
-DEFAULT_DAGSTER_DATA_DIR = REPOSITORY_ROOT / ".dagster" / "silver-shadow-data"
-DEFAULT_DAGSTER_STATIC_DATA_DIR = REPOSITORY_ROOT / ".dagster" / "static-shadow-data"
+DEFAULT_DAGSTER_DATA_DIR = REPOSITORY_ROOT / ".dagster" / "shadow-data"
+DEFAULT_DAGSTER_STATIC_DATA_DIR = DEFAULT_DAGSTER_DATA_DIR
 DEFAULT_DAGSTER_WAREHOUSE = REPOSITORY_ROOT / ".dagster" / "dbt-shadow" / "warehouse.duckdb"
 ALLOWED_DAGSTER_MODES = frozenset({"shadow", "production"})
 _WAREHOUSE_ENV_LOCK = threading.Lock()
@@ -31,13 +31,9 @@ def _main_checkout_root() -> Path:
     except (OSError, subprocess.CalledProcessError):
         return REPOSITORY_ROOT
 
-    for entry in output.split("\n\n"):
-        lines = entry.splitlines()
-        if "branch refs/heads/main" not in lines:
-            continue
-        worktree_line = next((line for line in lines if line.startswith("worktree ")), None)
-        if worktree_line is not None:
-            return Path(worktree_line.removeprefix("worktree ")).resolve()
+    for line in output.splitlines():
+        if line.startswith("worktree "):
+            return Path(line.removeprefix("worktree ")).resolve()
     return REPOSITORY_ROOT
 
 
@@ -168,9 +164,10 @@ def validate_manifest_freshness(
     project_yml = dbt_project_dir / "dbt_project.yml"
     if project_yml.is_file():
         watched_files.append(project_yml)
-    models_dir = dbt_project_dir / "models"
-    if models_dir.is_dir():
-        watched_files.extend(p for p in models_dir.rglob("*") if p.is_file())
+    for subdir_name in ("models", "macros", "tests", "dagster_profiles"):
+        subdir = dbt_project_dir / subdir_name
+        if subdir.is_dir():
+            watched_files.extend(p for p in subdir.rglob("*") if p.is_file())
 
     for watched in watched_files:
         if watched.stat().st_mtime > manifest_mtime:
@@ -180,7 +177,7 @@ def validate_manifest_freshness(
         manifest_data = json.loads(manifest_path.read_text())
         for source in manifest_data.get("sources", {}).values():
             ext_loc = source.get("meta", {}).get("external_location", "")
-            if "/tmp" in ext_loc or "/var/folders" in ext_loc:
+            if "/tmp" in ext_loc or "/var/folders" in ext_loc or ".dagster" in ext_loc:
                 raise Failure(
                     f"dbt manifest contains temp external_location in production mode: {ext_loc}"
                 )

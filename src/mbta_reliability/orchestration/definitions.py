@@ -76,7 +76,7 @@ with dagster_warehouse_environment(create_parent=False):
     if os.environ.get("MBTA_DAGSTER_REFRESH_MANIFEST") == "1" or (
         not DBT_PROJECT.manifest_path.exists() and dagster_mode() == "shadow"
     ):
-        DBT_PROJECT.cli(["parse"]).wait()
+        DBT_PROJECT.preparer.prepare(DBT_PROJECT)
     else:
         DBT_PROJECT.prepare_if_dev()
     if dagster_mode() == "production":
@@ -108,6 +108,7 @@ def _shadow_dbt_cli(context, dbt: DbtCliResource):
     select=STAGING_SELECT,
     project=DBT_PROJECT,
     dagster_dbt_translator=MBTA_DBT_TRANSLATOR,
+    op_tags={"duckdb_writer": "warehouse"},
 )
 def staging_assets(context, dbt: DbtCliResource):
     yield from _shadow_dbt_cli(context, dbt).stream()
@@ -118,6 +119,7 @@ def staging_assets(context, dbt: DbtCliResource):
     select=INTERMEDIATE_SELECT,
     project=DBT_PROJECT,
     dagster_dbt_translator=MBTA_DBT_TRANSLATOR,
+    op_tags={"duckdb_writer": "warehouse"},
 )
 def intermediate_assets(context, dbt: DbtCliResource):
     yield from _shadow_dbt_cli(context, dbt).stream()
@@ -128,6 +130,7 @@ def intermediate_assets(context, dbt: DbtCliResource):
     select="path:models/marts",
     project=DBT_PROJECT,
     dagster_dbt_translator=MBTA_DBT_TRANSLATOR,
+    op_tags={"duckdb_writer": "warehouse"},
 )
 def marts_assets(context, dbt: DbtCliResource):
     yield from _shadow_dbt_cli(context, dbt).stream()
@@ -157,6 +160,7 @@ defs = Definitions(
     ],
     jobs=[SILVER_HOURLY_JOB, STATIC_DAILY_JOB, DBT_DAILY_JOB],
     schedules=[silver_hourly_schedule, STATIC_DAILY_SCHEDULE, DBT_DAILY_SCHEDULE],
+    executor=in_process_executor,
     resources={
         "dbt": shadow_dbt_resource,
         "static_http_client": static_http_client,
