@@ -1,6 +1,7 @@
 {
   "name": "mbta-reliability-dashboard",
   "version": "0.1.0",
+  "type": "module",
   "private": true,
   "scripts": {
     "check:marts": "node scripts/check_marts.mjs",
