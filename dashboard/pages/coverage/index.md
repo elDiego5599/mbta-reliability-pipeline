@@ -19,7 +19,7 @@ FROM mbta.manifest
 ```sql coverage_grid
 SELECT
     strftime(service_date, '%Y-%m-%d') AS service_date_str,
-    LPAD(CAST(local_hour AS VARCHAR), 2, '0') AS hour_label,
+    LPAD(CAST(CAST(local_hour AS INTEGER) AS VARCHAR), 2, '0') AS hour_label,
     vp_coverage,
     reported_route_hours,
     low_coverage_route_hours,

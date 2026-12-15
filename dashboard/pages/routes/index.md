@@ -57,13 +57,13 @@ WHERE route_id = '${inputs.route.value}'
 
 ```sql hourly_headways
 SELECT
-    local_hour,
+    CAST(local_hour AS INTEGER) AS local_hour,
     headway_p50_s AS "Observed p50 (s)",
     headway_p90_s AS "Observed p90 (s)",
     scheduled_headway_p50_s AS "Scheduled p50 (s)"
 FROM mbta.route_hour_profile
 WHERE route_id = '${inputs.route.value}'
-  AND CAST(direction_id AS VARCHAR) = '${inputs.direction.value}'
+  AND CAST(direction_id AS INTEGER) = TRY_CAST('${inputs.direction.value}' AS INTEGER)
   AND day_type = '${inputs.day_type.value}'
   AND reported_hours > 0
 ORDER BY local_hour ASC
@@ -71,12 +71,12 @@ ORDER BY local_hour ASC
 
 ```sql hourly_bunching
 SELECT
-    local_hour,
+    CAST(local_hour AS INTEGER) AS local_hour,
     bunching_rate AS "Bunching Rate",
     gapping_rate AS "Gapping Rate"
 FROM mbta.route_hour_profile
 WHERE route_id = '${inputs.route.value}'
-  AND CAST(direction_id AS VARCHAR) = '${inputs.direction.value}'
+  AND CAST(direction_id AS INTEGER) = TRY_CAST('${inputs.direction.value}' AS INTEGER)
   AND day_type = '${inputs.day_type.value}'
   AND reported_hours > 0
 ORDER BY local_hour ASC
@@ -84,12 +84,12 @@ ORDER BY local_hour ASC
 
 ```sql hourly_adherence
 SELECT
-    local_hour,
+    CAST(local_hour AS INTEGER) AS local_hour,
     on_time_share AS "On-Time Share",
     valid_adherence AS "Valid Adherence Obs"
 FROM mbta.route_hour_profile
 WHERE route_id = '${inputs.route.value}'
-  AND CAST(direction_id AS VARCHAR) = '${inputs.direction.value}'
+  AND CAST(direction_id AS INTEGER) = TRY_CAST('${inputs.direction.value}' AS INTEGER)
   AND day_type = '${inputs.day_type.value}'
   AND valid_adherence > 0
 ORDER BY local_hour ASC

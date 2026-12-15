@@ -166,31 +166,29 @@ System-wide reliability metrics computed from GTFS-RT feeds covering <Value data
 
 Observation-weighted reliability rates by transit mode. Headway metrics include route-direction-hours meeting the 15-minute frequent-service cutoff and the 90% feed coverage floor.
 
-<div class="ops-grid-2">
-    <div class="ops-card">
-        <BarChart
-            data={mode_chart}
-            x="mode_label"
-            y={['On-Time Share', 'Bunching Rate', 'Gapping Rate']}
-            type="grouped"
-            yFmt="pct1"
-            yMax={1}
-            title="Reliability Rates by Mode"
-            subtitle="Weighted by valid observations"
-            colorPalette={['#003DA5', '#DA291C', '#ED8B00']}
-        />
-    </div>
-    <div class="ops-card">
-        <DataTable data={mode_comparison} rows={10} sortable={true}>
-            <Column id="mode_label" title="Mode" />
-            <Column id="reported_hours" title="Freq. Hours" fmt="num0" />
-            <Column id="valid_headways" title="Headway Obs" fmt="num0" />
-            <Column id="bunching_rate" title="Bunching" fmt="pct1" />
-            <Column id="gapping_rate" title="Gapping" fmt="pct1" />
-            <Column id="valid_adherence" title="Adherence Obs" fmt="num0" />
-            <Column id="on_time_share" title="On-Time" fmt="pct1" />
-        </DataTable>
-    </div>
+<div class="ops-card">
+    <BarChart
+        data={mode_chart}
+        x="mode_label"
+        y={['On-Time Share', 'Bunching Rate', 'Gapping Rate']}
+        type="grouped"
+        yFmt="pct1"
+        yMax={1}
+        title="Reliability Rates by Mode"
+        subtitle="Weighted by valid observations"
+        colorPalette={['#003DA5', '#DA291C', '#ED8B00']}
+    />
+</div>
+<div class="ops-card">
+    <DataTable data={mode_comparison} rows={10} sortable={true}>
+        <Column id="mode_label" title="Mode" />
+        <Column id="reported_hours" title="Freq. Hours" fmt="num0" />
+        <Column id="valid_headways" title="Headway Obs" fmt="num0" />
+        <Column id="bunching_rate" title="Bunching" fmt="pct1" />
+        <Column id="gapping_rate" title="Gapping" fmt="pct1" />
+        <Column id="valid_adherence" title="Adherence Obs" fmt="num0" />
+        <Column id="on_time_share" title="On-Time" fmt="pct1" />
+    </DataTable>
 </div>
 
 ## Daily Network Reliability Trend

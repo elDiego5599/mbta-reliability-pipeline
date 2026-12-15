@@ -123,8 +123,9 @@ Midpoint coordinates colored by median traversal speed (`p50_speed_kmh`). Hover 
         startingLong={-71.08}
         startingZoom={11}
         height={460}
+        basemap={"https://tile.openstreetmap.org/{z}/{x}/{y}.png"}
         colorPalette={['#B91C1C', '#D97706', '#0F766E']}
-        attribution="&copy; OpenStreetMap contributors &copy; CARTO"
+        attribution="&copy; OpenStreetMap contributors"
         emptySet="pass"
         emptyMessage="No valid segments match the selected mode and route."
         tooltip={[
