@@ -76,3 +76,14 @@ variable "create_github_oidc_provider" {
   type        = bool
   default     = true
 }
+
+variable "github_oidc_subject_prefix" {
+  description = "Exact GitHub OIDC subject prefix (supports immutable repo:owner@id/repo@id). Falls back to repo:<github_repository> when empty."
+  type        = string
+  default     = "repo:elDiego5599@98672873/mbta-reliability-pipeline@1470763246"
+
+  validation {
+    condition     = var.github_oidc_subject_prefix == "" || can(regex("^repo:[A-Za-z0-9_.@-]+/[A-Za-z0-9_.@-]+$", var.github_oidc_subject_prefix))
+    error_message = "github_oidc_subject_prefix must be empty or use repo:<owner>/<repo> (optionally with @id suffixes)."
+  }
+}

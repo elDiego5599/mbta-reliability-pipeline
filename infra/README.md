@@ -59,7 +59,7 @@ terraform -chdir=infra apply
 
 `infra/github_pages_oidc.tf` provisions a read-only IAM role (`mbta-reliability-github-pages-reader`) federated to GitHub Actions OIDC (`token.actions.githubusercontent.com`):
 
-- **Trust policy**: `StringEquals` on both `aud = sts.amazonaws.com` and `sub = repo:<github_repository>:ref:refs/heads/<github_pages_branch>`.
+- **Trust policy**: `StringEquals` on both `aud = sts.amazonaws.com` and `sub = <github_oidc_subject_prefix>:ref:refs/heads/<github_pages_branch>` (`github_oidc_subject_prefix` supports GitHub's immutable subject claims `repo:owner@id/repo@id`).
 - **Permissions**: `s3:ListBucket` restricted via `s3:prefix` (`marts`, `marts/*`) and `s3:GetObject` on `s3://<bucket>/marts/*`.
 - **Existing OIDC provider**: `create_github_oidc_provider` defaults to `true` (protected by `prevent_destroy = true`); set `-var="create_github_oidc_provider=false"` if the account already has a GitHub OIDC provider.
 - **GitHub repository variables**: `.github/workflows/deploy-dashboard.yml` expects non-secret repo variables `AWS_PAGES_ROLE_ARN` (from `terraform output -raw github_pages_role_arn`), `AWS_REGION`, and `MBTA_LAKE_BUCKET` (from `terraform output -raw data_lake_bucket_name`).
