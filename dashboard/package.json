@@ -1,0 +1,19 @@
+{
+  "name": "mbta-reliability-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "check:marts": "node scripts/check_marts.mjs",
+    "sources": "node scripts/check_marts.mjs && evidence sources",
+    "build": "node scripts/check_marts.mjs && evidence sources && evidence build && node -e \"require('fs').writeFileSync('build/.nojekyll', '')\"",
+    "dev": "node scripts/check_marts.mjs && evidence dev"
+  },
+  "dependencies": {
+    "@evidence-dev/core-components": "5.4.2",
+    "@evidence-dev/duckdb": "2.0.1",
+    "@evidence-dev/evidence": "40.1.8"
+  },
+  "devDependencies": {
+    "typescript": "5.4.2"
+  }
+}

@@ -41,3 +41,9 @@ service-account*.json
 !*.tfvars.example
 *.tfplan
 crash.log
+
+# Evidence dashboard
+dashboard/node_modules/
+dashboard/.evidence/
+dashboard/build/
+dashboard/.marts
