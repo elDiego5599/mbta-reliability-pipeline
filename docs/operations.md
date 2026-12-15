@@ -85,6 +85,69 @@ Keep all Dagster schedules stopped and `launchd` as the only production writer
 until the owner reviews the recorded paths and results and separately approves
 any cutover.
 
+## Dagster orchestration
+
+### Startup, environment, metadata, and logs
+
+- Install or reload the Dagster `launchd` agents with `bash ops/launchd/install-dagster.sh`. By default it runs in `--mode shadow`, writing to `.dagster/shadow-data` and `.dagster/dbt-shadow/warehouse.duckdb`. Pass `--mode production` only at cutover to target `data/` and `data/warehouse.duckdb`.
+- Uninstall the Dagster agents with `bash ops/launchd/uninstall-dagster.sh`. This leaves `data/`, `.dagster/`, and the Phase 1 `launchd` agents untouched.
+- Instance metadata lives in `DAGSTER_HOME` (`@REPO@/.dagster/home`, populated from `ops/dagster/dagster.yaml`, which enforces `QueuedRunCoordinator` concurrency limits). dbt artifacts are written under `DBT_TARGET_PATH` (`@REPO@/.dagster/dbt-target`).
+- Both `dagster-daemon` and `dagster-webserver` run under `launchd` (`KeepAlive`, `ThrottleInterval` 30 seconds), log to `.dagster/logs/dagster-daemon.log` and `.dagster/logs/dagster-webserver.log`, and serve the local UI at `http://127.0.0.1:3000`.
+- Check daemon health with:
+
+```bash
+DAGSTER_HOME="$PWD/.dagster/home" uv run dagster-daemon liveness-check
+```
+
+### Schedule recovery and explicit backfill
+
+- Dagster schedules (`silver_hourly_schedule` at `:05` UTC, `static_daily_schedule` at `04:00` `America/Bogota`, and `dbt_daily_schedule` at `04:40` `America/Bogota`) evaluate the current or latest tick after a daemon restart or Mac sleep and do not automatically backfill older skipped UTC hours.
+- Backfill missed `silver` hours explicitly:
+
+```bash
+DAGSTER_HOME="$PWD/.dagster/home" uv run dagster job backfill \
+  -m mbta_reliability.orchestration.definitions \
+  -j silver_hourly_job \
+  --from YYYY-MM-DD-HH --to YYYY-MM-DD-HH --noprompt
+```
+
+- Operator visibility commands (run with `DAGSTER_HOME="$PWD/.dagster/home"`):
+  - `uv run dagster run list --limit 20`
+  - `uv run dagster schedule list -m mbta_reliability.orchestration.definitions`
+  - `uv run dagster schedule logs -m mbta_reliability.orchestration.definitions silver_hourly_schedule`
+  - Inspect `.dagster/logs/dagster-daemon.log` for daemon and scheduler events.
+
+### Staged cutover (`silver -> static -> dbt`)
+
+Invariants across all cutover stages: `poller` stays in `launchd`, `prune` stays in `launchd` dry-run mode (no `--apply`), and all 3 Dagster schedules start `STOPPED`. Before enabling each Dagster stage, confirm there is no in-flight `launchd` writer, and wait 24 hours between stages:
+
+1. **Stage 1 (Silver)**: Confirm no `mbta-compact` process is running, unload and remove `io.github.eldiego5599.mbta.compact`, refresh `dbt/target/manifest.json` without temporary paths (`dbt parse`), install with `bash ops/launchd/install-dagster.sh --mode production` (schedules remain `STOPPED`), and start the silver schedule:
+
+```bash
+DAGSTER_HOME="$PWD/.dagster/home" uv run dagster schedule start \
+  -m mbta_reliability.orchestration.definitions silver_hourly_schedule
+```
+
+2. **Stage 2 (Static)**: Unload and remove `io.github.eldiego5599.mbta.static`, confirm no `mbta-static` process is running, and start the static schedule:
+
+```bash
+DAGSTER_HOME="$PWD/.dagster/home" uv run dagster schedule start \
+  -m mbta_reliability.orchestration.definitions static_daily_schedule
+```
+
+3. **Stage 3 (dbt)**: Confirm no open DuckDB writer (`lsof data/warehouse.duckdb`), start the dbt schedule, and observe the first `04:40` local run:
+
+```bash
+DAGSTER_HOME="$PWD/.dagster/home" uv run dagster schedule start \
+  -m mbta_reliability.orchestration.definitions dbt_daily_schedule
+```
+
+### Rollback (`silver`, `static`, `dbt`)
+
+- **Silver**: Run `dagster schedule stop` on `silver_hourly_schedule`, confirm no `STARTED` runs remain, re-render and bootstrap `io.github.eldiego5599.mbta.compact`, run `uv run mbta-compact --data-dir data --pending`, and verify `data/logs/compact.log` and `make status` on the next `:10` tick.
+- **Static**: Run `dagster schedule stop` on `static_daily_schedule`, confirm no `STARTED` runs remain, re-bootstrap `io.github.eldiego5599.mbta.static`, run `uv run mbta-static --data-dir data`, and inspect `data/logs/static.log`.
+- **dbt**: Run `dagster schedule stop` on `dbt_daily_schedule`, confirm no `STARTED` runs remain and `lsof data/warehouse.duckdb` is clear, then run `make dbt-build`.
+
 ## Install
 
 ```bash
