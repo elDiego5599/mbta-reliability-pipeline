@@ -5,14 +5,15 @@
 	import { base } from '$app/paths';
 	import { page } from '$app/stores';
 	import { Query } from '@evidence-dev/sdk/usql';
+	import { onDestroy } from 'svelte';
 
 	export let data;
 
 	const navItems = [
 		{ label: 'Overview', path: '/' },
-		{ label: 'Route Detail', path: '/routes' },
-		{ label: 'Segment Speed', path: '/segments' },
-		{ label: 'Coverage & Methodology', path: '/coverage' }
+		{ label: 'Routes', path: '/routes' },
+		{ label: 'Segments', path: '/segments' },
+		{ label: 'Coverage', path: '/coverage' }
 	];
 
 	function normalizePath(p) {
@@ -24,19 +25,30 @@
 		return normalizePath(pathname) === normalizePath(`${base}${target}`);
 	}
 
-	$: manifestQuery = data?.__db?.query
-		? Query.create(
-				"SELECT strftime(max_service_date, '%Y-%m-%d') AS max_date FROM mbta.manifest",
-				data.__db.query,
-				{ id: 'layout_manifest_freshness' }
-			)
-		: null;
+	let fetched = false;
+	let dataThrough = null;
+	let unsubscribe = null;
 
-	$: if (manifestQuery) {
+	$: if (data?.__db?.query && !fetched) {
+		fetched = true;
+		const manifestQuery = Query.create(
+			"SELECT strftime(max_service_date, '%Y-%m-%d') AS max_date FROM mbta.manifest",
+			data.__db.query,
+			{ id: 'layout_manifest_freshness' }
+		);
+		unsubscribe = manifestQuery.subscribe((rows) => {
+			if (rows?.[0]?.max_date) {
+				dataThrough = rows[0].max_date;
+			}
+		});
 		manifestQuery.fetch();
 	}
 
-	$: dataThrough = $manifestQuery?.[0]?.max_date ?? null;
+	onDestroy(() => {
+		if (unsubscribe) {
+			unsubscribe();
+		}
+	});
 </script>
 
 <svelte:head>
@@ -53,7 +65,6 @@
 		<div class="ops-header-inner">
 			<a href={`${base}/`} class="ops-brand">
 				<span class="ops-brand-title">MBTA Reliability Pipeline</span>
-				<span class="ops-brand-sub">GTFS-RT Operations Desk</span>
 			</a>
 
 			<nav class="ops-nav" aria-label="Primary navigation">

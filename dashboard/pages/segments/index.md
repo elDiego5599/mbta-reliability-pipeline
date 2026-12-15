@@ -96,19 +96,15 @@ WHERE ('${inputs.seg_mode.value}' = '%' OR mode = '${inputs.seg_mode.value}')
 </div>
 
 <div class="ops-kpi-strip">
-    <BigValue data={segment_kpis} value="segment_count" title="Qualified Segments" fmt="num0" />
-    <BigValue data={segment_kpis} value="total_obs" title="Valid Segment Observations" fmt="num0" />
-    <BigValue data={segment_kpis} value="slowest_p50_kmh" title="Slowest Segment p50 (km/h)" fmt="num1" />
-    <BigValue data={segment_kpis} value="fastest_p50_kmh" title="Fastest Segment p50 (km/h)" fmt="num1" />
+    <BigValue data={segment_kpis} value="segment_count" title="Segments" fmt="num0" />
+    <BigValue data={segment_kpis} value="total_obs" title="Observations" fmt="num0" />
+    <BigValue data={segment_kpis} value="slowest_p50_kmh" title="Slowest p50 (km/h)" fmt="num1" />
+    <BigValue data={segment_kpis} value="fastest_p50_kmh" title="Fastest p50 (km/h)" fmt="num1" />
 </div>
-
-<Alert status="base">
-    <strong>Minimum sample rule:</strong> Only stop-to-stop segments with at least 20 valid segment traversals (<code>segment_status = 'valid'</code> and crossing uncertainty under 90 s at both endpoints) are shown.
-</Alert>
 
 ## Segment Speed Map
 
-Midpoint coordinates colored by median traversal speed (`p50_speed_kmh`). Hover any segment point for route, stop pair, `p50` / `p10` speeds, and observation count.
+Stop-to-stop midpoints with at least 20 valid traversals (uncertainty under 90 s), colored by median speed.
 
 <div class="ops-card">
     <PointMap
@@ -139,9 +135,7 @@ Midpoint coordinates colored by median traversal speed (`p50_speed_kmh`). Hover 
     />
 </div>
 
-## Slowest Segments Ranking
-
-Sorted deterministically by `p50_speed_kmh ASC, route_id ASC, direction_id ASC, from_station_id ASC, to_station_id ASC`.
+## Slowest Segments
 
 <div class="ops-card">
     <DataTable

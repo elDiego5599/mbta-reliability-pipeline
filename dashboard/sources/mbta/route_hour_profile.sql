@@ -5,8 +5,8 @@ WITH profile_agg AS (
         r.mode,
         a.direction_id,
         CASE
-            WHEN extract('isodow' FROM a.service_date) >= 6 THEN 'Weekend'
-            ELSE 'Weekday'
+            WHEN extract('isodow' FROM a.service_date) >= 6 THEN 'Sat-Sun'
+            ELSE 'Mon-Fri'
         END AS day_type,
         a.local_hour,
         COUNT(*) FILTER (WHERE a.headway_status = 'reported') AS reported_hours,
@@ -42,8 +42,8 @@ headway_quantiles AS (
         f.route_id,
         f.direction_id,
         CASE
-            WHEN extract('isodow' FROM a.service_date) >= 6 THEN 'Weekend'
-            ELSE 'Weekday'
+            WHEN extract('isodow' FROM a.service_date) >= 6 THEN 'Sat-Sun'
+            ELSE 'Mon-Fri'
         END AS day_type,
         a.local_hour,
         quantile_disc(f.headway_s, 0.5) AS headway_p50_s,

@@ -93,8 +93,7 @@ SELECT
         ELSE mode
     END AS mode_label,
     on_time_share,
-    bunching_rate,
-    headway_ratio
+    bunching_rate
 FROM mbta.network_daily
 ORDER BY service_date ASC, mode_label ASC
 ```
@@ -121,7 +120,7 @@ WHERE reported_hours > 0
 ORDER BY reported_hours DESC, bunching_rate DESC, route_sort_order ASC NULLS LAST
 ```
 
-System-wide reliability metrics computed from GTFS-RT feeds covering <Value data={manifest_summary} column="min_date" /> through <Value data={manifest_summary} column="max_date" /> (America/New_York).
+GTFS-RT reliability, <Value data={manifest_summary} column="min_date" /> to <Value data={manifest_summary} column="max_date" /> (America/New_York).
 
 <div class="ops-kpi-strip">
     <BigValue
@@ -139,32 +138,28 @@ System-wide reliability metrics computed from GTFS-RT feeds covering <Value data
     <BigValue
         data={manifest_summary}
         value="reported_headway_hours"
-        title="Reported Frequent-Route Hours"
+        title="Freq. Hours"
         fmt="num0"
     />
     <BigValue
         data={network_kpis}
         value="rapid_transit_bunching_rate"
-        title="Rapid Transit Bunching Rate"
+        title="Rapid Transit Bunching"
         fmt="pct1"
-        description="Observation-weighted bunching share across Subway and Light Rail frequent-route hours"
     />
     <BigValue
         data={network_kpis}
         value="system_on_time_share"
-        title="System On-Time Share"
+        title="On-Time Share"
         fmt="pct1"
-        description="Observation-weighted share of stop arrivals within -1 to +5 minutes of schedule"
     />
 </div>
 
 <Alert status="info">
-    <strong>LAMP Validation Benchmark:</strong> 17/17 matched-trip measure points pass within 2.6% (-2.6% to +1.2% across 7,650 trips) with 98.2% matched-hour agreement (109/111 matched-hour station-date groups) against official MBTA LAMP figures. See <a href="/coverage/">Coverage & Methodology</a> for full benchmark details.
+    <strong>LAMP Benchmark:</strong> 17/17 matched-trip points pass within 2.6% (7,650 trips); 98.2% matched-hour agreement (109/111). <a href="/coverage/">Methodology</a>
 </Alert>
 
 ## Mode Comparison
-
-Observation-weighted reliability rates by transit mode. Headway metrics include route-direction-hours meeting the 15-minute frequent-service cutoff and the 90% feed coverage floor.
 
 <div class="ops-card">
     <BarChart
@@ -174,7 +169,7 @@ Observation-weighted reliability rates by transit mode. Headway metrics include 
         type="grouped"
         yFmt="pct1"
         yMax={1}
-        title="Reliability Rates by Mode"
+        title="Reliability by Mode"
         subtitle="Weighted by valid observations"
         colorPalette={['#003DA5', '#DA291C', '#ED8B00']}
     />
@@ -191,7 +186,7 @@ Observation-weighted reliability rates by transit mode. Headway metrics include 
     </DataTable>
 </div>
 
-## Daily Network Reliability Trend
+## Daily Trend
 
 <div class="ops-grid-2">
     <div class="ops-card">
@@ -205,8 +200,8 @@ Observation-weighted reliability rates by transit mode. Headway metrics include 
             yMax={1}
             markers={true}
             markerSize={4}
-            title="Daily On-Time Share by Mode"
-            subtitle="Within -1 to +5 min of schedule"
+            title="Daily On-Time Share"
+            subtitle="-1 to +5 min of schedule"
             seriesColors={{ Subway: '#003DA5', 'Light Rail': '#00843D', Bus: '#ED8B00' }}
         />
     </div>
@@ -220,8 +215,8 @@ Observation-weighted reliability rates by transit mode. Headway metrics include 
             yMin={0}
             markers={true}
             markerSize={4}
-            title="Daily Headway Bunching Rate by Mode"
-            subtitle="Share of observed headways under 25% of scheduled headway"
+            title="Daily Bunching Rate"
+            subtitle="< 25% of scheduled headway"
             seriesColors={{ Subway: '#003DA5', 'Light Rail': '#00843D', Bus: '#ED8B00' }}
         />
     </div>
@@ -229,7 +224,7 @@ Observation-weighted reliability rates by transit mode. Headway metrics include 
 
 ## Frequent Routes Ranking
 
-Routes with at least one reported frequent-service hour (`scheduled headway <= 15 min` and `feed coverage >= 90%`). Open [Route Detail](/routes/) to inspect hourly profiles and daily trends for any route, direction, and day type.
+[Inspect a route in Routes](/routes/)
 
 <div class="ops-card">
     <DataTable

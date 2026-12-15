@@ -22,9 +22,9 @@ ORDER BY ord
 ```
 
 ```sql day_type_options
-SELECT 'Weekday' AS value, 'Weekday' AS label, 1 AS ord
+SELECT 'Mon-Fri' AS value, 'Mon-Fri' AS label, 1 AS ord
 UNION ALL
-SELECT 'Weekend' AS value, 'Weekend' AS label, 2 AS ord
+SELECT 'Sat-Sun' AS value, 'Sat-Sun' AS label, 2 AS ord
 ORDER BY ord
 ```
 
@@ -135,30 +135,28 @@ ORDER BY service_date ASC
         label="label"
         order="ord"
         title="Day Type"
-        defaultValue="Weekday"
+        defaultValue="Mon-Fri"
     />
 </div>
 
 <div class="ops-kpi-strip">
     <BigValue data={selected_route} value="mode_label" title="Mode" />
-    <BigValue data={selected_route} value="reported_hours" title="Reported Freq. Hours" fmt="num0" />
-    <BigValue data={selected_route} value="headway_p50_s" title="Headway p50 (s)" fmt="num0" />
-    <BigValue data={selected_route} value="headway_p90_s" title="Headway p90 (s)" fmt="num0" />
-    <BigValue data={selected_route} value="scheduled_headway_p50_s" title="Scheduled p50 (s)" fmt="num0" />
-    <BigValue data={selected_route} value="bunching_rate" title="Bunching Rate" fmt="pct1" />
-    <BigValue data={selected_route} value="gapping_rate" title="Gapping Rate" fmt="pct1" />
-    <BigValue data={selected_route} value="on_time_share" title="On-Time Share" fmt="pct1" />
+    <BigValue data={selected_route} value="reported_hours" title="Freq. Hours" fmt="num0" />
+    <BigValue data={selected_route} value="headway_p50_s" title="p50 (s)" fmt="num0" />
+    <BigValue data={selected_route} value="headway_p90_s" title="p90 (s)" fmt="num0" />
+    <BigValue data={selected_route} value="scheduled_headway_p50_s" title="Sched p50 (s)" fmt="num0" />
+    <BigValue data={selected_route} value="bunching_rate" title="Bunching" fmt="pct1" />
+    <BigValue data={selected_route} value="gapping_rate" title="Gapping" fmt="pct1" />
+    <BigValue data={selected_route} value="on_time_share" title="On-Time" fmt="pct1" />
 </div>
 
 {#if selected_route?.length > 0 && Number(selected_route[0].reported_hours) === 0}
 <Alert status="warning">
-    <strong>Non-frequent route:</strong> This route has 0 reported frequent-service hours under the 15-minute scheduled headway and 90% feed coverage thresholds. Schedule adherence (on-time share) is the primary reliability metric for this route.
+    <strong>Non-frequent route:</strong> 0 frequent-service hours (&lt;= 15 min scheduled, &gt;= 90% coverage). On-time share is the primary metric.
 </Alert>
 {/if}
 
-## Hourly Profile by Direction & Day Type
-
-Showing hourly profile for **{inputs.route.label}** in **{inputs.direction.label}** on **{inputs.day_type.label}** (local hour in America/New_York).
+## Hourly Profile
 
 <div class="ops-grid-2">
     <div class="ops-card">
@@ -172,11 +170,11 @@ Showing hourly profile for **{inputs.route.label}** in **{inputs.direction.label
             yMin={0}
             markers={true}
             markerSize={4}
-            title="Hourly Headway Distribution vs Schedule"
-            subtitle="Nearest-rank p50 and p90 observed headway in seconds"
+            title="Headway vs Schedule"
+            subtitle="Nearest-rank p50 and p90 (s)"
             colorPalette={['#003DA5', '#DA291C', '#475569']}
             emptySet="pass"
-            emptyMessage="No frequent-route headway hours reported for this route, direction, and day type."
+            emptyMessage="No frequent-route headway hours for this selection."
         />
     </div>
     <div class="ops-card">
@@ -188,11 +186,11 @@ Showing hourly profile for **{inputs.route.label}** in **{inputs.direction.label
             xAxisTitle="Local Hour"
             yFmt="pct1"
             yMin={0}
-            title="Hourly Bunching & Gapping Rate"
-            subtitle="Bunching (< 25% scheduled) and gapping (> 150% scheduled)"
+            title="Bunching & Gapping"
+            subtitle="< 25% and > 150% of schedule"
             colorPalette={['#DA291C', '#ED8B00']}
             emptySet="pass"
-            emptyMessage="No frequent-route headway hours reported for this route, direction, and day type."
+            emptyMessage="No frequent-route headway hours for this selection."
         />
     </div>
 </div>
@@ -209,16 +207,14 @@ Showing hourly profile for **{inputs.route.label}** in **{inputs.direction.label
         markers={true}
         markerSize={4}
         lineColor="#00843D"
-        title="Hourly Schedule Adherence On-Time Share"
-        subtitle="Share of valid stop arrivals within -1 to +5 minutes of schedule"
+        title="Schedule Adherence"
+        subtitle="-1 to +5 min of schedule"
         emptySet="pass"
-        emptyMessage="No valid schedule adherence observations for this route, direction, and day type."
+        emptyMessage="No schedule adherence observations for this selection."
     />
 </div>
 
-## Daily Reliability Trend
-
-All directions combined across service dates for **{inputs.route.label}**.
+## Daily Trend
 
 <div class="ops-grid-2">
     <div class="ops-card">
@@ -233,9 +229,9 @@ All directions combined across service dates for **{inputs.route.label}**.
             markerSize={4}
             lineColor="#00843D"
             title="Daily On-Time Share"
-            subtitle="Valid adherence arrivals within -1 to +5 min"
+            subtitle="All directions (-1 to +5 min)"
             emptySet="pass"
-            emptyMessage="No daily observations available for this route."
+            emptyMessage="No daily observations for this route."
         />
     </div>
     <div class="ops-card">
@@ -247,11 +243,11 @@ All directions combined across service dates for **{inputs.route.label}**.
             yMin={0}
             markers={true}
             markerSize={4}
-            title="Daily Bunching & Gapping Rate"
-            subtitle="Reported frequent-service hours only"
+            title="Daily Bunching & Gapping"
+            subtitle="All directions (frequent hours)"
             colorPalette={['#DA291C', '#ED8B00']}
             emptySet="pass"
-            emptyMessage="No daily frequent-route headway observations available for this route."
+            emptyMessage="No daily frequent-route observations for this route."
         />
     </div>
 </div>
