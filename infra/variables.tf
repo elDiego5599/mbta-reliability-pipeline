@@ -48,3 +48,31 @@ variable "monthly_budget_cap_usd" {
   type        = string
   default     = "5"
 }
+
+variable "github_repository" {
+  description = "GitHub repository (owner/repo) allowed to assume the GitHub Pages read-only S3 role."
+  type        = string
+  default     = "elDiego5599/mbta-reliability-pipeline"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", var.github_repository))
+    error_message = "github_repository must use owner/repo format."
+  }
+}
+
+variable "github_pages_branch" {
+  description = "Branch ref allowed to assume the GitHub Pages OIDC role."
+  type        = string
+  default     = "main"
+
+  validation {
+    condition     = length(trimspace(var.github_pages_branch)) > 0
+    error_message = "github_pages_branch must not be empty."
+  }
+}
+
+variable "create_github_oidc_provider" {
+  description = "Whether to create the account-level GitHub Actions OIDC provider (false looks up an existing provider)."
+  type        = bool
+  default     = true
+}

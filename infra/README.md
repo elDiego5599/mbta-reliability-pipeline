@@ -55,6 +55,15 @@ terraform -chdir=infra apply
 - **Export and sync**: Generate local Parquet marts with `make export-marts`, then upload them to S3 with `aws s3 sync data/marts s3://<bucket>/marts --delete`.
 - **Analytical saved queries**: Three database-qualified `aws_athena_named_query` definitions (`mart_route_reliability_by_hour`, `mart_slowest_corridor_segments`, `mart_schedule_adherence_by_route`) using Athena Engine v3 SQL.
 
+## GitHub Pages OIDC Role
+
+`infra/github_pages_oidc.tf` provisions a read-only IAM role (`mbta-reliability-github-pages-reader`) federated to GitHub Actions OIDC (`token.actions.githubusercontent.com`):
+
+- **Trust policy**: `StringEquals` on both `aud = sts.amazonaws.com` and `sub = repo:<github_repository>:ref:refs/heads/<github_pages_branch>`.
+- **Permissions**: `s3:ListBucket` restricted via `s3:prefix` (`marts`, `marts/*`) and `s3:GetObject` on `s3://<bucket>/marts/*`.
+- **Existing OIDC provider**: `create_github_oidc_provider` defaults to `true` (protected by `prevent_destroy = true`); set `-var="create_github_oidc_provider=false"` if the account already has a GitHub OIDC provider.
+- **GitHub repository variables**: `.github/workflows/deploy-dashboard.yml` expects non-secret repo variables `AWS_PAGES_ROLE_ARN` (from `terraform output -raw github_pages_role_arn`), `AWS_REGION`, and `MBTA_LAKE_BUCKET` (from `terraform output -raw data_lake_bucket_name`).
+
 ## Terraform State Note
 
 `terraform.tfstate` is stored locally and gitignored (`*.tfstate` and `*.tfstate.*` in `.gitignore`). Keep local backups or migrate to a private versioned S3 backend later if multi-machine applies are needed.
