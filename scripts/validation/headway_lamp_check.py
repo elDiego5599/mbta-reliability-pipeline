@@ -163,6 +163,7 @@ def _query_daily_station_results(
                 agg.service_date,
                 agg.route_id,
                 agg.direction_id,
+                agg.station_id,
                 agg.hour_start_ts
             FROM read_parquet(?) AS agg
             INNER JOIN rapid_routes AS r
@@ -177,16 +178,19 @@ def _query_daily_station_results(
                 f.route_id,
                 f.direction_id,
                 f.station_id,
-                COUNT(*)::BIGINT AS our_n,
-                quantile_disc(f.headway_s::DOUBLE, 0.5) AS our_p50_s
+                COUNT(*) FILTER (
+                    WHERE f.headway_status = 'valid' AND f.headway_s IS NOT NULL
+                )::BIGINT AS our_n,
+                quantile_disc(f.headway_s::DOUBLE, 0.5) FILTER (
+                    WHERE f.headway_status = 'valid' AND f.headway_s IS NOT NULL
+                ) AS our_p50_s
             FROM read_parquet(?) AS f
             INNER JOIN reported_hours AS rh
                 ON rh.service_date = f.service_date
                 AND rh.route_id = f.route_id
                 AND rh.direction_id = f.direction_id
+                AND rh.station_id = f.station_id
                 AND rh.hour_start_ts = f.hour_start_ts
-            WHERE f.headway_status = 'valid'
-              AND f.headway_s IS NOT NULL
             GROUP BY f.service_date, f.route_id, f.direction_id, f.station_id
         ),
         lamp_events AS (
@@ -220,6 +224,7 @@ def _query_daily_station_results(
                 ON rh.service_date = le.service_date
                 AND rh.route_id = le.route_id
                 AND rh.direction_id = le.direction_id
+                AND rh.station_id = le.station_id
                 AND rh.hour_start_ts = le.hour_start_ts
             WHERE le.headway_s IS NOT NULL
             GROUP BY le.service_date, le.route_id, le.direction_id, le.station_id
@@ -486,6 +491,15 @@ def compare_matched_trips(
             WHERE f.headway_status = 'valid'
               AND f.headway_s IS NOT NULL
               AND f.trip_id IS NOT NULL
+            QUALIFY row_number() OVER (
+                PARTITION BY
+                    f.service_date,
+                    f.route_id,
+                    f.direction_id,
+                    f.station_id,
+                    f.trip_id
+                ORDER BY f.headway_s
+            ) = 1
         ),
         matched AS (
             SELECT

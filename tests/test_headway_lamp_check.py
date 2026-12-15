@@ -541,6 +541,19 @@ def test_matched_trips_computes_diffs_and_p50(tmp_path: Path) -> None:
             }
         )
 
+    # Duplicate local row for trip b-0 on day 1 must not double-count.
+    fct_rows.append(
+        {
+            "service_date": d1,
+            "route_id": "Blue",
+            "direction_id": 1,
+            "station_id": "place-gover",
+            "trip_id": "b-0",
+            "hour_start_ts": h0,
+            "headway_s": 999.0,
+            "headway_status": "valid",
+        }
+    )
     # Duplicate platform event for trip b-0 on day 1 must not double-count.
     lamp_rows_1.append(
         {

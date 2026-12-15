@@ -113,7 +113,8 @@ exclusions (`crossing_uncertainty_s > 90`) left 33 to 34 observations:
 3. **Crossing vs departure semantics agree closely:** Our pipeline records station
    crossings from `VehiclePositions`, while LAMP uses platform departure
    timestamps (`stop_timestamp` / `move_timestamp`). Across 7,650 matched
-   rapid transit trips, daily p50 agrees within 2.6 % at every station.
+   rapid transit trips, station p50 across the 20-day window agrees within 2.6 %
+   (-2.6 % to +1.2 %) at every station.
 4. **Missing LAMP station rows on `2026-12-14`:** `Green-C` at `place-kntst`
    has `Our N = 26 / 21` (dir 0 / 1) and `LAMP N = 0` on `2026-12-14` in the
    published LAMP file; both are correctly classified `insufficient_sample`.
@@ -126,8 +127,8 @@ exclusions (`crossing_uncertainty_s > 90`) left 33 to 34 observations:
 
 ```bash
 uv run python scripts/validation/headway_lamp_check.py \
-  --marts-dir /Users/diegoangarita/gtfs-realtime/data/marts \
-  --cache-dir /Users/diegoangarita/gtfs-realtime/data/cache/lamp \
+  --marts-dir data/marts \
+  --cache-dir data/cache/lamp \
   --start-date 2026-11-25 \
   --end-date 2026-12-14 \
   --min-samples 20 \
