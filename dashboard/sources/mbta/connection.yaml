@@ -1,0 +1,4 @@
+name: mbta
+type: duckdb
+options:
+  filename: ":memory:"
