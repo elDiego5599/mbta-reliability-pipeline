@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- This is a launchd template rendered by install-dagster.sh and must not be edited once installed. -->
+<!-- ThrottleInterval is 30 seconds to avoid rapid restarts after startup failure. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>io.github.eldiego5599.mbta.dagster-daemon</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@REPO@/.venv/bin/dagster-daemon</string>
+    <string>run</string>
+    <string>-m</string>
+    <string>mbta_reliability.orchestration.definitions</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>@REPO@</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>@REPO@/.venv/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>DAGSTER_HOME</key>
+    <string>@REPO@/.dagster/home</string>
+    <key>MBTA_DAGSTER_MODE</key>
+    <string>@DAGSTER_MODE@</string>
+    <key>MBTA_DAGSTER_DATA_DIR</key>
+    <string>@DAGSTER_DATA_DIR@</string>
+    <key>MBTA_DATA_DIR</key>
+    <string>@DAGSTER_DATA_DIR@</string>
+    <key>MBTA_WAREHOUSE</key>
+    <string>@DAGSTER_WAREHOUSE@</string>
+    <key>DBT_TARGET_PATH</key>
+    <string>@REPO@/.dagster/dbt-target</string>
+    <key>PYTHONUNBUFFERED</key>
+    <string>1</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+  <key>StandardOutPath</key>
+  <string>@REPO@/.dagster/logs/dagster-daemon.log</string>
+  <key>StandardErrorPath</key>
+  <string>@REPO@/.dagster/logs/dagster-daemon.log</string>
+</dict>
+</plist>

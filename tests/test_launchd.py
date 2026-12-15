@@ -180,3 +180,139 @@ def test_unknown_argument_exits_2(tmp_path):
         check=False,
     )
     assert result.returncode == 2
+
+
+DAGSTER_LABELS = {
+    "dagster-daemon": "io.github.eldiego5599.mbta.dagster-daemon",
+    "dagster-webserver": "io.github.eldiego5599.mbta.dagster-webserver",
+}
+
+
+def render_dagster(script_root, out, extra_args=()):
+    return subprocess.run(
+        [
+            "bash",
+            str(script_root / "ops/launchd/install-dagster.sh"),
+            *extra_args,
+            "--render-only",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def rendered_dagster_plists(tmp_path, extra_args=(), script_root=ROOT):
+    out = tmp_path / "rendered-dagster"
+    result = render_dagster(script_root, out, extra_args=extra_args)
+    assert result.returncode == 0, result.stderr
+    return out
+
+
+def test_dagster_renders_both_plists(tmp_path):
+    out = rendered_dagster_plists(tmp_path)
+    assert sorted(path.name for path in out.iterdir()) == sorted(
+        f"{label}.plist" for label in DAGSTER_LABELS.values()
+    )
+    for path in out.iterdir():
+        assert "@" not in path.read_text()
+
+
+def test_dagster_default_shadow_plists(tmp_path):
+    out = rendered_dagster_plists(tmp_path)
+    expected_env = {
+        "PATH": f"{ROOT}/.venv/bin:/usr/local/bin:/usr/bin:/bin",
+        "DAGSTER_HOME": f"{ROOT}/.dagster/home",
+        "MBTA_DAGSTER_MODE": "shadow",
+        "MBTA_DAGSTER_DATA_DIR": f"{ROOT}/.dagster/shadow-data",
+        "MBTA_DATA_DIR": f"{ROOT}/.dagster/shadow-data",
+        "MBTA_WAREHOUSE": f"{ROOT}/.dagster/dbt-shadow/warehouse.duckdb",
+        "DBT_TARGET_PATH": f"{ROOT}/.dagster/dbt-target",
+        "PYTHONUNBUFFERED": "1",
+    }
+
+    with (out / f"{DAGSTER_LABELS['dagster-daemon']}.plist").open("rb") as handle:
+        daemon = plistlib.load(handle)
+    assert daemon["Label"] == DAGSTER_LABELS["dagster-daemon"]
+    assert daemon["ProgramArguments"] == [
+        f"{ROOT}/.venv/bin/dagster-daemon",
+        "run",
+        "-m",
+        "mbta_reliability.orchestration.definitions",
+    ]
+    assert daemon["WorkingDirectory"] == str(ROOT)
+    assert daemon["EnvironmentVariables"] == expected_env
+    assert daemon["RunAtLoad"] is True
+    assert daemon["KeepAlive"] is True
+    assert daemon["ThrottleInterval"] == 30
+    assert daemon["StandardOutPath"] == f"{ROOT}/.dagster/logs/dagster-daemon.log"
+    assert daemon["StandardErrorPath"] == f"{ROOT}/.dagster/logs/dagster-daemon.log"
+
+    with (out / f"{DAGSTER_LABELS['dagster-webserver']}.plist").open("rb") as handle:
+        webserver = plistlib.load(handle)
+    assert webserver["Label"] == DAGSTER_LABELS["dagster-webserver"]
+    assert webserver["ProgramArguments"] == [
+        f"{ROOT}/.venv/bin/dagster-webserver",
+        "-m",
+        "mbta_reliability.orchestration.definitions",
+        "-h",
+        "127.0.0.1",
+        "-p",
+        "3000",
+    ]
+    assert webserver["WorkingDirectory"] == str(ROOT)
+    assert webserver["EnvironmentVariables"] == expected_env
+    assert webserver["RunAtLoad"] is True
+    assert webserver["KeepAlive"] is True
+    assert webserver["ThrottleInterval"] == 30
+    assert webserver["StandardOutPath"] == f"{ROOT}/.dagster/logs/dagster-webserver.log"
+    assert webserver["StandardErrorPath"] == f"{ROOT}/.dagster/logs/dagster-webserver.log"
+
+
+def test_dagster_production_mode_render(tmp_path):
+    out = rendered_dagster_plists(tmp_path, extra_args=("--mode", "production"))
+    for key in ("dagster-daemon", "dagster-webserver"):
+        with (out / f"{DAGSTER_LABELS[key]}.plist").open("rb") as handle:
+            plist = plistlib.load(handle)
+        env = plist["EnvironmentVariables"]
+        assert env["MBTA_DAGSTER_MODE"] == "production"
+        assert env["MBTA_DAGSTER_DATA_DIR"] == f"{ROOT}/data"
+        assert env["MBTA_DATA_DIR"] == f"{ROOT}/data"
+        assert env["MBTA_WAREHOUSE"] == f"{ROOT}/data/warehouse.duckdb"
+
+
+def test_dagster_uninstall_script():
+    text = (ROOT / "ops/launchd/uninstall-dagster.sh").read_text()
+    assert "dagster-daemon" in text
+    assert "dagster-webserver" in text
+    assert "poller" not in text
+
+
+def test_dagster_invalid_mode_and_args_exit_2(tmp_path):
+    script = str(ROOT / "ops/launchd/install-dagster.sh")
+    for args in (
+        ["--mode", "bogus"],
+        ["--bogus"],
+        ["--render-only"],
+        ["--mode"],
+        ["extra-arg"],
+    ):
+        result = subprocess.run(
+            ["bash", script, *args],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 2, f"expected exit 2 for {args}, got {result.returncode}"
+
+
+def test_dagster_path_with_ampersand_is_refused(tmp_path):
+    script_root = tmp_path / "a&b"
+    shutil.copytree(ROOT / "ops", script_root / "ops")
+    out = tmp_path / "rendered-dagster-ampersand"
+    result = render_dagster(script_root, out)
+
+    assert result.returncode != 0
+    if out.exists():
+        assert not any(path.suffix == ".plist" for path in out.rglob("*"))
