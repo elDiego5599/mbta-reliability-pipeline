@@ -5,15 +5,14 @@ using the MBTA's public GTFS Realtime feed and static GTFS schedule. It answers
 how long riders wait between buses on a route at 8 am, how often vehicles bunch,
 how fast each segment runs, and how far trips drift from schedule.
 
-**Status:** Phase 3 Stage 1 cutover active; Phase 4 in progress. Ingestion
+**Status:** Phase 3 Stage 1 cutover active; Phase 4 live. Ingestion
 (Phase 1) and DuckDB dbt models (Phase 2) are complete. Dagster passed `7/7`
 shadow gates and now runs `silver_hourly_schedule` in production (`launchd`
 retains polling, static sync, and dry-run pruning; `static_daily_schedule` and
-`dbt_daily_schedule` remain `STOPPED`). Phase 4 LAMP validation
-(`feat/lamp-validation`, `0a813ef`), the four-page Evidence dashboard
-(`feat/evidence-dashboard`, `150ada0`), and GitHub Pages OIDC CI
-(`feat/github-pages-deploy`, `7c59cba`) are built on feature branches awaiting
-merge, Action SHA pinning, `terraform apply`, and GitHub Pages activation.
+`dbt_daily_schedule` remain `STOPPED`). Phase 4 LAMP validation (PR #27,
+`b77d445`), the four-page Evidence dashboard (PR #28, `b564e3e`), and GitHub
+Pages OIDC CI (PR #29, `d5fc4fa`, `073fb9a`) are merged on `main`, with the
+dashboard live at https://eldiego5599.github.io/mbta-reliability-pipeline/.
 Preliminary findings below reflect a 21-of-28-day local mart snapshot
 (`2026-11-25` to `2026-12-15`).
 
@@ -41,7 +40,7 @@ Preliminary findings below reflect a 21-of-28-day local mart snapshot
 
 ```mermaid
 flowchart LR
-    CDN["MBTA GTFS-RT CDN"] --> Bronze["Bronze (.pb.zst, 14d)"] --> Silver["Silver (hourly Parquet)"] --> Warehouse["DuckDB + dbt (staging, intermediate, marts)"] --> Dashboard["Evidence Static Site (Phase 4)"]
+    CDN["MBTA GTFS-RT CDN"] --> Bronze["Bronze (.pb.zst, 14d)"] --> Silver["Silver (hourly Parquet)"] --> Warehouse["DuckDB + dbt (staging, intermediate, marts)"] --> Dashboard["Evidence Static Site (GitHub Pages)"]
 ```
 
 Python poller, Parquet data lake, DuckDB, dbt, Dagster, and an Evidence static
@@ -81,17 +80,17 @@ source-reported `MB` silver totals alongside `MiB` / `GiB` from `make status`).
 - **Unit and synthetic checks:** `303` pytest tests and `343/343` fixture `dbt build` checks (`4.55 s`) validate Python logic and synthetic transformations without real data.
 - **Local real-data E2E runs:** The 20-day cold `dbt build` ran in `30.23 s` (`PASS=331 WARN=5 ERROR=0`), `int_stop_crossings` dropped from OOM (`>14.4 GiB` / `422.76 s`) to `2.78 s` (`EXCEPT ALL = 0` across 823,756 rows), and Dagster passed `7/7` isolated shadow-validation gates against collected local data.
 
-## LAMP Rapid Transit Validation (Branch: `feat/lamp-validation`)
+## LAMP Rapid Transit Validation
 
-Daily rapid transit headway medians (`p50`) from local Parquet marts were benchmarked against official MBTA LAMP subway Parquet exports across 20 closed service dates (`2026-11-25` to `2026-12-14`) covering all 8 rapid transit routes (`Blue`, `Orange`, `Red`, `Mattapan`, `Green-B`, `Green-C`, `Green-D`, `Green-E`) and 17 measure points (awaiting merge into `main`):
+Daily rapid transit headway medians (`p50`) from local Parquet marts were benchmarked against official MBTA LAMP subway Parquet exports across 20 closed service dates (`2026-11-25` to `2026-12-14`) covering all 8 rapid transit routes (`Blue`, `Orange`, `Red`, `Mattapan`, `Green-B`, `Green-C`, `Green-D`, `Green-E`) and 17 measure points (see [docs/validation/lamp-validation.md](docs/validation/lamp-validation.md)):
 
 - **Tier 1 (Daily station p50):** `112/136` evaluable station-date groups (`82.4%`) fall within `10.0%` (`154` marked `insufficient_sample` under `20` observations due to Mac sleep gaps or `high_uncertainty` exclusions).
 - **Tier 2a (Coverage-matched UTC hours):** Restricting both sides to `headway_status = 'reported'` hours raises agreement to `109/111` evaluable groups (`98.2%`).
 - **Tier 2b (Matched trips):** Across `7,650` matched trips, `17/17` measure points (`100.0%`) pass within `10.0%`, with relative `p50` differences from `-2.6%` to `+1.2%` and per-trip median absolute differences of `4.0 s` to `21.0 s` (`p90` up to `44 s` on `Green-C`).
 
-## Evidence Dashboard (Branch: `feat/evidence-dashboard`)
+## Evidence Dashboard
 
-Static Evidence site in `dashboard/` querying exported mart Parquet files (`MBTA_MARTS_DIR`) via DuckDB across four pages, built and visually verified locally (awaiting merge into `main`; daily GitHub Pages OIDC workflow staged on `feat/github-pages-deploy` `7c59cba` pending merge, Action SHA pins, `terraform apply`, and Pages activation):
+Static Evidence site in `dashboard/` querying exported mart Parquet files (`MBTA_MARTS_DIR`) via DuckDB across four pages, published via GitHub Actions OIDC to https://eldiego5599.github.io/mbta-reliability-pipeline/:
 
 - **Network Overview (`/`):** KPI strip, mode reliability comparison (`Subway`, `Light Rail`, `Bus`), daily on-time and bunching trends, and frequent-routes ranking.
 - **Route Detail (`/routes/`):** Route, direction, and day-type (`Mon-Fri` vs `Sat-Sun`) filters with hourly observed vs scheduled headway profiles (`p50`, `p90`), bunching/gapping rates, and on-time share.
@@ -114,7 +113,7 @@ Static Evidence site in `dashboard/` querying exported mart Parquet files (`MBTA
 2. **Orchestration Stage 1 cutover:** Dagster passed `7/7` shadow gates and now runs `silver_hourly_schedule` in production (`mbta-compact` unloaded); `static_daily_schedule` and `dbt_daily_schedule` remain `STOPPED` while `launchd` handles polling, static sync, and dry-run pruning.
 3. **Dry-run retention:** `mbta-prune` runs daily in dry-run mode (`--apply` is not enabled yet).
 4. **Known data-quality warnings:** The 20-day cold build reports `WARN=5`, including 91 backward crossings with `valid` status and 14 trip-start-date ambiguity reports across 11 vehicle/trip/date combinations in shadow validation.
-5. **Phase 4 deployment and 28-day window pending:** LAMP validation, the Evidence dashboard, and the GitHub Pages OIDC workflow live on feature branches awaiting merge, Action SHA pinning, `terraform apply`, and Pages activation; Track D findings await the full 28-day window (`21` of `28` days collected).
+5. **28-day findings window in progress:** Track D findings below reflect 21 of 28 days collected (`2026-11-25` to `2026-12-15`) and will be refreshed once the 28-day window closes.
 
 ## Quick Start
 

@@ -142,9 +142,7 @@ per day) due to frequent ETag changes. Note that hour `2026-11-25T15` lacks
   `stop_sequence`, `header_ts`) for trip updates, and one per (`alert_id`,
   `header_ts`) for alerts. The protobuf `Alert` has no
   `last_modified_timestamp`, so silver keeps each alert once per snapshot and
-  `stg_alerts` collapses unchanged consecutive rows into alert versions. Full
-  rules, including null keys and conflicting rows, are in the
-  [compaction design](superpowers/specs/2026-11-24-silver-compaction-design.md).
+  `stg_alerts` collapses unchanged consecutive rows into alert versions. Full rules, including null keys and conflicting rows, are enforced in the silver compaction implementation and test suite.
 - **Hour level.** Compaction overwrites `hour=HH.parquet` whole. Running it twice
   for the same hour gives a byte-identical file. Each silver file records the
   `header_ts` of every bronze file it read in its Parquet key-value metadata
@@ -216,13 +214,13 @@ version, keyed by (`vehicle__id`, `timestamp`, `header_ts`), where
 `header_ts` collapse to the smallest `header_ts`, also across hours. A
 vehicle's reports are ordered by (`timestamp`, `header_ts`).
 
-Amended 2026-11-26 for the marts (design `docs/superpowers/specs/2026-11-26-dbt-marts-design.md`):
+Amended 2026-11-26 for the marts:
 marts are built as tables in the schema `marts`. `dim_routes` and
 `dim_stops` keep every route and stop of every stored static version, with
 the attributes of the newest version that has it; that is what "current"
 means above.
 
-Amended 2026-11-27 for the segment speeds (design `docs/superpowers/specs/2026-11-26-dbt-marts-design.md`):
+Amended 2026-11-27 for the segment speeds:
 `shapes.shape_dist_traveled` is empty in the MBTA feed, so distance along a
 shape is computed. `int_shape_stop_distances` sums the haversine distance
 between consecutive shape points and projects each timepoint stop of an
@@ -258,8 +256,7 @@ observation time taken from `header_ts` is late by at most one poller
 interval (about 30 s, 60 s when a snapshot is missing), and that interval is
 added to `crossing_uncertainty_s`.
 
-Amended 2026-11-26 for the intermediate models (design
-`docs/superpowers/specs/2026-11-25-dbt-intermediate-design.md`):
+Amended 2026-11-26 for the intermediate models:
 
 - **Timepoints only.** `int_stop_crossings` records crossings only at
   timepoints (stops with a `checkpoint_id`) of the trip's path. Headways are
@@ -335,7 +332,7 @@ Rules that keep the metrics honest:
   They are stated wherever the numbers appear. MBTA's own service standards
   will be checked in phase 2 and the thresholds aligned if they differ.
 
-Amended 2026-11-26 for the marts (design `docs/superpowers/specs/2026-11-26-dbt-marts-design.md`):
+Amended 2026-11-26 for the marts:
 
 - **Usable crossings.** A crossing is usable when `crossing_uncertainty_s`
   is 90 s or less. Section 6.2 bounds a normal crossing: a bracket of
