@@ -1,6 +1,6 @@
 # Specification
 
-Status: phases 1 and 2 implemented; phases 3 and 4 in progress (2026-12-14).
+Status: phases 1 and 2 implemented; phases 3 and 4 in progress (2026-12-15).
 
 ## 1. Goal
 
@@ -172,8 +172,9 @@ per day) due to frequent ETag changes. Note that hour `2026-11-25T15` lacks
 ## 5. Storage
 
 DuckDB is the only warehouse; Parquet files are the source of truth beneath
-it. The dashboard reads the DuckDB marts directly, so nothing is exported. See
-[ADR 0003](adr/0003-duckdb-warehouse.md) for the comparison with Postgres and
+it. The dashboard queries the exported mart Parquet files through Evidence's
+in-memory DuckDB connection (`MBTA_MARTS_DIR`, synced from S3 `marts/` in CI).
+See [ADR 0003](adr/0003-duckdb-warehouse.md) for the comparison with Postgres and
 BigQuery.
 
 ## 6. Transformation (phase 2)
@@ -419,12 +420,16 @@ disk use.
 
 ## 11. Dashboard and findings (phase 4)
 
-Evidence project on the DuckDB marts, built daily as a static site and
-published on free hosting, GitHub Pages first choice
-([ADR 0006](adr/0006-evidence-dashboard.md)), linked from the README. The
-hosted Evidence Studio service is not used. Pages: network overview, route
-detail (headway p50 and p90 by hour against schedule, bunching), segment speed
-map, and data coverage.
+Evidence project reading the exported mart Parquet files via DuckDB, built daily
+by GitHub Actions (pulling S3 `marts/` over AWS OIDC) as a static site on GitHub
+Pages ([ADR 0006](adr/0006-evidence-dashboard.md)), linked from the README. The
+hosted Evidence Studio service is not used. Pages: Network Overview, Route
+Detail (headway p50 and p90 by hour against schedule, bunching), Segment Speed
+(OpenStreetMap basemap with OpenStreetMap attribution), and Data Coverage &
+Methodology. As of 2026-12-15, the LAMP validation (`feat/lamp-validation`),
+Evidence dashboard (`feat/evidence-dashboard`), and GitHub Pages OIDC workflow
+(`feat/github-pages-deploy`) are built on feature branches awaiting merge into
+`main`, Action SHA pinning, `terraform apply`, and Pages activation.
 
 Query results are embedded in the static build, so pages query aggregated
 marts only, never silver or row-level facts, to keep the site small and fast.
@@ -449,7 +454,7 @@ keeps working if the dashboard is down.
 | 1. Ingestion (done) | Poller, bronze, fetch log, compaction to silver, static versioning, launchd unit, pytest suite, CI | Seven days of data collected with coverage reported, and the volume table in section 3 replaced by measured numbers |
 | 2. dbt (done) | Staging, intermediate and marts with tests and unit tests | `dbt build` green on real data; headways for 3 hand-checked routes match a manual calculation |
 | 3. Orchestration (active) | Dagster assets, schedules and asset checks | Dagster owns silver compaction, static GTFS sync, and dbt after isolated checks pass and each writer is cut over without overlap; poller stays in launchd and prune stays dry-run |
-| 4. Dashboard and findings | Evidence static site on the DuckDB marts, README findings, validation against LAMP | Public dashboard linked; four weeks of findings; agreement with MBTA data reported |
+| 4. Dashboard and findings (in progress) | Evidence static site on mart Parquet/DuckDB, GitHub Pages deploy, README findings, validation against LAMP | Public dashboard linked; four weeks of findings (21 of 28 days collected as of 2026-12-15); agreement with MBTA LAMP reported (Tier 1 112/136 82.4%, Tier 2a 109/111 98.2%, Tier 2b 17/17 100.0%; awaiting merge into `main`) |
 
 ## 14. Open questions
 
