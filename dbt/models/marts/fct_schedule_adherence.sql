@@ -56,6 +56,8 @@ final as (
                 then 'clamped_report'
             when crossing_uncertainty_s > {{ var('max_crossing_uncertainty_s') }}
                 then 'high_uncertainty'
+            when abs(adherence_s) > {{ var('max_plausible_adherence_s') }}
+                then 'implausible_adherence'
             else 'valid'
         end as adherence_status
     from adherence

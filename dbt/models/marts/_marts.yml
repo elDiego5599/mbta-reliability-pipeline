@@ -217,12 +217,12 @@ models:
       - name: crossing_uncertainty_s
         data_tests: [not_null]
       - name: adherence_status
-        description: Uses the dbt var max_crossing_uncertainty_s.
+        description: Uses the dbt vars max_crossing_uncertainty_s and max_plausible_adherence_s.
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: [valid, clamped_report, high_uncertainty]
+                values: [valid, clamped_report, high_uncertainty, implausible_adherence]
 
   - name: agg_route_hour_reliability
     description: One route-hour reliability summary with schedule, coverage, headway, and adherence metrics.
