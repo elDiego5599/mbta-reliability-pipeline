@@ -1,10 +1,9 @@
 # MBTA Reliability Pipeline
 
-A batch data pipeline by Diego Angarita that measures how reliably Boston's
-buses and trains run, built as a solo portfolio project on the MBTA's public
-GTFS Realtime feed and static GTFS schedule. It answers how long riders wait
-between buses on a route at 8 am, how often vehicles bunch, how fast each
-segment runs, and how far trips drift from schedule.
+A batch data pipeline that measures how reliably Boston's buses and trains run
+using the MBTA's public GTFS Realtime feed and static GTFS schedule. It answers
+how long riders wait between buses on a route at 8 am, how often vehicles bunch,
+how fast each segment runs, and how far trips drift from schedule.
 
 **Status:** Phase 3, orchestration. Ingestion (Phase 1) and the dbt models on
 DuckDB (Phase 2) are complete; `launchd` runs polling, compaction, static sync,
