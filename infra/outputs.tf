@@ -22,7 +22,7 @@ output "aws_region" {
 }
 
 output "glue_database_name" {
-  description = "Name of the AWS Glue Catalog database for silver Parquet tables."
+  description = "Name of the AWS Glue Catalog database for silver and mart Parquet tables."
   value       = aws_glue_catalog_database.mbta_reliability.name
 }
 
@@ -34,4 +34,9 @@ output "athena_workgroup_name" {
 output "athena_table_names" {
   description = "Sorted list of Glue Catalog table names registered for Athena queries."
   value       = [for k in sort(keys(aws_glue_catalog_table.silver)) : aws_glue_catalog_table.silver[k].name]
+}
+
+output "athena_mart_table_names" {
+  description = "Sorted list of Glue Catalog mart table names registered for Athena queries."
+  value       = [for k in sort(keys(aws_glue_catalog_table.marts)) : aws_glue_catalog_table.marts[k].name]
 }

@@ -48,6 +48,13 @@ terraform -chdir=infra apply
 - **Partition Projection**: Each table partitions on `snapshot_date` (`string`, `yyyy-MM-dd` from `2026-11-25` to `NOW`) mapped to `silver/<Feed>/date=${snapshot_date}/`, avoiding Glue Crawler runs and `MSCK REPAIR TABLE`.
 - **Starter queries**: Three saved `aws_athena_named_query` smoke checks (`smoke_silver_vehicle_positions`, `smoke_silver_alerts`, `smoke_silver_trip_updates`). Always include a bounded `WHERE snapshot_date = 'YYYY-MM-DD'` predicate and explicit column projections instead of `SELECT *`.
 
+## Athena Mart Layer
+
+`infra/athena_marts.tf` registers the six unpartitioned mart Parquet tables in `mbta_reliability` (`mart_dim_routes`, `mart_dim_stops`, `mart_fct_headways`, `mart_fct_schedule_adherence`, `mart_fct_segment_speeds`, `mart_agg_route_hour_reliability`) pointing at `s3://<bucket>/marts/<table_dir>/` with ZSTD Parquet SerDe settings:
+
+- **Export and sync**: Generate local Parquet marts with `make export-marts`, then upload them to S3 with `aws s3 sync data/marts s3://<bucket>/marts --delete`.
+- **Analytical saved queries**: Three database-qualified `aws_athena_named_query` definitions (`mart_route_reliability_by_hour`, `mart_slowest_corridor_segments`, `mart_schedule_adherence_by_route`) using Athena Engine v3 SQL.
+
 ## Terraform State Note
 
 `terraform.tfstate` is stored locally and gitignored (`*.tfstate` and `*.tfstate.*` in `.gitignore`). Keep local backups or migrate to a private versioned S3 backend later if multi-machine applies are needed.

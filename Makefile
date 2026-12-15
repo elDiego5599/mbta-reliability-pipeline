@@ -1,7 +1,9 @@
-.PHONY: status dbt-build dbt-fixture
+.PHONY: status dbt-build dbt-fixture export-marts
 
 DATA_DIR ?= data
 MBTA_DATA_DIR ?= $(DATA_DIR)
+MBTA_WAREHOUSE ?= $(MBTA_DATA_DIR)/warehouse.duckdb
+MARTS_DIR ?= $(MBTA_DATA_DIR)/marts
 
 status:
 	uv run mbta-status --data-dir $(DATA_DIR)
@@ -15,3 +17,6 @@ dbt-fixture:
 	cd dbt && DBT_PROFILES_DIR=. MBTA_DATA_DIR="$$fixture_dir" \
 	MBTA_WAREHOUSE="$$fixture_dir/wh.duckdb" \
 	uv run dbt build --vars '{fixture_build: true}'
+
+export-marts:
+	uv run mbta-export-marts --warehouse $(abspath $(MBTA_WAREHOUSE)) --out $(abspath $(MARTS_DIR))
