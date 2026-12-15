@@ -95,4 +95,17 @@ resource "aws_s3_bucket_lifecycle_configuration" "data_lake" {
       days = 14
     }
   }
+
+  rule {
+    id     = "expire-athena-results-7d"
+    status = "Enabled"
+
+    filter {
+      prefix = "athena-results/"
+    }
+
+    expiration {
+      days = 7
+    }
+  }
 }

@@ -20,3 +20,18 @@ output "aws_region" {
   description = "AWS region targeted by this configuration."
   value       = var.aws_region
 }
+
+output "glue_database_name" {
+  description = "Name of the AWS Glue Catalog database for silver Parquet tables."
+  value       = aws_glue_catalog_database.mbta_reliability.name
+}
+
+output "athena_workgroup_name" {
+  description = "Name of the AWS Athena Engine v3 workgroup."
+  value       = aws_athena_workgroup.mbta_reliability.name
+}
+
+output "athena_table_names" {
+  description = "Sorted list of Glue Catalog table names registered for Athena queries."
+  value       = [for k in sort(keys(aws_glue_catalog_table.silver)) : aws_glue_catalog_table.silver[k].name]
+}

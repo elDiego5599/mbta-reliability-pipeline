@@ -4,7 +4,8 @@ This directory provisions the minimal AWS layer for the MBTA reliability pipelin
 
 - Two monthly AWS Budgets (`$1` warn and `$5` cap) with email alerts at 50% actual, 100% actual, and 100% forecasted spend.
 - Account-level and bucket-level S3 Block Public Access (all 4 flags enabled).
-- A single private SSE-S3 (`AES256`) data lake bucket with `BucketOwnerEnforced` ownership, a TLS-only bucket policy, 7-day incomplete multipart abort, and a defensive 14-day expiration rule on `bronze/`.
+- A single private SSE-S3 (`AES256`) data lake bucket with `BucketOwnerEnforced` ownership, a TLS-only bucket policy, 7-day incomplete multipart abort, a defensive 14-day expiration rule on `bronze/`, and a 7-day expiration rule on `athena-results/`.
+- A serverless AWS Athena Engine v3 query layer over the three `silver/` Parquet feeds (`silver_vehicle_positions`, `silver_alerts`, `silver_trip_updates`) backed by an AWS Glue Data Catalog database and Partition Projection.
 
 ## Prerequisites
 
@@ -35,7 +36,17 @@ terraform -chdir=infra apply
 - `silver/`: compacted hourly and daily Parquet tables synced in batches from the Mac.
 - `static/`: GTFS static snapshots synced when updated.
 - `marts/`: exported gold/mart Parquet tables for downstream querying and Phase 4 Evidence builds.
+- `athena-results/`: Athena query result CSV and metadata files written by the workgroup, expired automatically after 7 days.
 - `bronze/`: **local-only by default**. Raw poll snapshots stay on the Mac to keep S3 storage and PUT request counts minimal. If any object is ever uploaded under `bronze/`, the lifecycle rule expires it after 14 days as a defensive guardrail.
+
+## Athena Query Layer
+
+`infra/athena.tf` provisions a zero-idle-cost query layer over the synced `silver/` Parquet files:
+
+- **Glue Catalog database**: `mbta_reliability` containing three `EXTERNAL_TABLE` definitions (`silver_vehicle_positions`, `silver_alerts`, and `silver_trip_updates`) with ZSTD Parquet SerDe settings.
+- **Athena workgroup**: `mbta-reliability` running `Athena engine version 3` with `enforce_workgroup_configuration = true`, a 100 MiB per-query scan limit (`bytes_scanned_cutoff_per_query = 104857600`), CloudWatch metrics disabled, and SSE-S3 encrypted results written to `s3://<bucket>/athena-results/`.
+- **Partition Projection**: Each table partitions on `snapshot_date` (`string`, `yyyy-MM-dd` from `2026-11-25` to `NOW`) mapped to `silver/<Feed>/date=${snapshot_date}/`, avoiding Glue Crawler runs and `MSCK REPAIR TABLE`.
+- **Starter queries**: Three saved `aws_athena_named_query` smoke checks (`smoke_silver_vehicle_positions`, `smoke_silver_alerts`, `smoke_silver_trip_updates`). Always include a bounded `WHERE snapshot_date = 'YYYY-MM-DD'` predicate and explicit column projections instead of `SELECT *`.
 
 ## Terraform State Note
 
