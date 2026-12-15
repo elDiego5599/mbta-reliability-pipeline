@@ -90,9 +90,7 @@ def _export_staged_tables(
 
 def _swap_staging_dir(staging_dir: Path, out_dir: Path) -> None:
     if out_dir.exists():
-        backup_dir = (
-            out_dir.parent / f".{out_dir.name}-backup-{os.getpid()}-{uuid.uuid4().hex[:8]}"
-        )
+        backup_dir = out_dir.parent / f".{out_dir.name}-backup-{os.getpid()}-{uuid.uuid4().hex[:8]}"
         os.replace(out_dir, backup_dir)
         try:
             os.replace(staging_dir, out_dir)
@@ -121,9 +119,7 @@ def export_marts(
         _validate_identifier(table, "table")
 
     out_dir.parent.mkdir(parents=True, exist_ok=True)
-    staging_dir = Path(
-        tempfile.mkdtemp(prefix=f".{out_dir.name}-staging-", dir=out_dir.parent)
-    )
+    staging_dir = Path(tempfile.mkdtemp(prefix=f".{out_dir.name}-staging-", dir=out_dir.parent))
 
     try:
         con = duckdb.connect(str(warehouse_path), read_only=True)
