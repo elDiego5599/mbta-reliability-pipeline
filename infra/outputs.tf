@@ -40,3 +40,13 @@ output "athena_mart_table_names" {
   description = "Sorted list of Glue Catalog mart table names registered for Athena queries."
   value       = [for k in sort(keys(aws_glue_catalog_table.marts)) : aws_glue_catalog_table.marts[k].name]
 }
+
+output "github_pages_role_arn" {
+  description = "ARN of the IAM role assumed by GitHub Actions to read S3 marts for Evidence builds."
+  value       = aws_iam_role.github_pages_reader.arn
+}
+
+output "github_oidc_provider_arn" {
+  description = "ARN of the GitHub Actions IAM OIDC provider used for role federation."
+  value       = local.github_oidc_provider_arn
+}

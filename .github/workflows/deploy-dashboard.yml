@@ -1,0 +1,108 @@
+name: Deploy Dashboard to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "dashboard/**"
+      - ".github/workflows/deploy-dashboard.yml"
+  schedule:
+    - cron: "30 10 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify required GitHub repository variables
+        env:
+          AWS_PAGES_ROLE_ARN: ${{ vars.AWS_PAGES_ROLE_ARN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          MBTA_LAKE_BUCKET: ${{ vars.MBTA_LAKE_BUCKET }}
+        run: |
+          for name in AWS_PAGES_ROLE_ARN AWS_REGION MBTA_LAKE_BUCKET; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing repository variable: $name"
+              exit 1
+            fi
+          done
+
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@PIN_SHA_WHEN_ONLINE # v4
+        with:
+          role-to-assume: ${{ vars.AWS_PAGES_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: github-pages-dashboard-build
+
+      - name: Sync mart Parquet files from S3
+        env:
+          MBTA_LAKE_BUCKET: ${{ vars.MBTA_LAKE_BUCKET }}
+        run: |
+          rm -rf "${{ runner.temp }}/marts"
+          mkdir -p "${{ runner.temp }}/marts"
+          aws s3 sync "s3://${MBTA_LAKE_BUCKET}/marts" "${{ runner.temp }}/marts" \
+            --only-show-errors \
+            --exclude "*" \
+            --include "*.parquet"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@PIN_SHA_WHEN_ONLINE # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - name: Verify required Parquet marts before installing dependencies
+        env:
+          MBTA_MARTS_DIR: ${{ runner.temp }}/marts
+        run: node dashboard/scripts/check_marts.mjs
+
+      - name: Install dashboard dependencies
+        working-directory: dashboard
+        run: npm ci
+
+      - name: Build Evidence static site
+        working-directory: dashboard
+        env:
+          MBTA_MARTS_DIR: ${{ runner.temp }}/marts
+          NODE_OPTIONS: "--max-old-space-size=4096"
+        run: npm run build
+
+      - name: Verify generated build artifacts
+        run: |
+          test -f dashboard/build/index.html
+          test -f dashboard/build/.nojekyll
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@PIN_SHA_WHEN_ONLINE # v3
+        with:
+          path: dashboard/build
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@PIN_SHA_WHEN_ONLINE # v4
