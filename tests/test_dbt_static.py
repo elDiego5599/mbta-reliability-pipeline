@@ -48,6 +48,8 @@ def run_dbt(data_dir: Path, *args: str) -> subprocess.CompletedProcess:
         "MBTA_DATA_DIR": str(data_dir),
         "MBTA_WAREHOUSE": str(data_dir / "wh.duckdb"),
         "DBT_PROFILES_DIR": ".",
+        "DBT_TARGET_PATH": str(data_dir / "dbt_target"),
+        "DBT_LOG_PATH": str(data_dir / "dbt_logs"),
     }
     return subprocess.run(
         ["uv", "run", "dbt", *args],
@@ -87,8 +89,16 @@ def test_static_source_reads_columns_missing_from_some_versions(tmp_path):
         {**aaa_row, "trip_id": "t2", "stop_id": "s2", "checkpoint_id": "cp1"},
     )
 
+    manifest_path = DBT_DIR / "target" / "manifest.json"
+    manifest_mtime_before = manifest_path.stat().st_mtime_ns if manifest_path.exists() else None
+
     result = run_dbt(tmp_path, "run", "--select", "stg_static__stop_times")
     assert result.returncode == 0, result.stdout + result.stderr
+    assert (tmp_path / "dbt_target" / "manifest.json").exists()
+    if manifest_mtime_before is None:
+        assert not manifest_path.exists()
+    else:
+        assert manifest_path.stat().st_mtime_ns == manifest_mtime_before
 
     with duckdb.connect(str(tmp_path / "wh.duckdb"), read_only=True) as connection:
         rows = connection.execute(

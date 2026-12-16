@@ -16,6 +16,8 @@ dbt-fixture:
 	uv run python tests/dbt_fixture.py "$$fixture_dir"; \
 	cd dbt && DBT_PROFILES_DIR=. MBTA_DATA_DIR="$$fixture_dir" \
 	MBTA_WAREHOUSE="$$fixture_dir/wh.duckdb" \
+	DBT_TARGET_PATH="$$fixture_dir/dbt_target" \
+	DBT_LOG_PATH="$$fixture_dir/dbt_logs" \
 	uv run dbt build --vars '{fixture_build: true}'
 
 export-marts:
