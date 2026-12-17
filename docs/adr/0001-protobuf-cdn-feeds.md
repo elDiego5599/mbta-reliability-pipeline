@@ -1,6 +1,6 @@
 # ADR 0001: Read the standard protobuf feeds from the MBTA CDN
 
-Status: proposed, 2026-11-24
+Status: accepted, 2026-11-24
 
 ## Context
 

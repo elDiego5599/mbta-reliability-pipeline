@@ -1,6 +1,6 @@
 # ADR 0004: Dagster for orchestration
 
-Status: proposed, 2026-11-24
+Status: accepted, 2026-11-24
 
 ## Context
 

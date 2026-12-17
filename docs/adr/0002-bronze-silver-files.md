@@ -1,6 +1,6 @@
 # ADR 0002: Archive raw snapshots, compact hourly to Parquet
 
-Status: proposed, 2026-11-24
+Status: accepted, 2026-11-24
 
 ## Context
 

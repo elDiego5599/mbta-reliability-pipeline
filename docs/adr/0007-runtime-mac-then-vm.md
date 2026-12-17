@@ -1,6 +1,6 @@
 # ADR 0007: Run on the Mac with launchd first, a small VM later
 
-Status: proposed, 2026-11-24
+Status: accepted, 2026-11-24
 
 ## Context
 

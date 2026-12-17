@@ -1,6 +1,6 @@
 # ADR 0003: DuckDB as the warehouse
 
-Status: proposed, 2026-11-24. Amended 2026-11-25 (owner's decision):
+Status: accepted, 2026-11-24. Amended 2026-11-25 (owner's decision):
 BigQuery is dropped; DuckDB is the only warehouse. See History below.
 
 ## Context

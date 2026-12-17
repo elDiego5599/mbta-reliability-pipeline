@@ -1,6 +1,6 @@
 # ADR 0005: Headways measured at a fixed mid-route timepoint
 
-Status: proposed, 2026-11-24
+Status: accepted, 2026-11-24
 
 ## Context
 

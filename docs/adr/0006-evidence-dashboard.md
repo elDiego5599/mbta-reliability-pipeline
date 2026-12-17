@@ -1,6 +1,6 @@
 # ADR 0006: Evidence static site on DuckDB marts for the public dashboard
 
-Status: proposed, 2026-11-24. Amended 2026-11-25 (owner's decision): the
+Status: accepted, 2026-11-24. Amended 2026-11-25 (owner's decision): the
 dashboard moves from Looker Studio on BigQuery to Evidence on DuckDB. See
 History below.
 
