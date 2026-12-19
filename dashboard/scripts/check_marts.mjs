@@ -39,7 +39,47 @@ for (const relPath of requiredFiles) {
   }
 }
 
-const linkPath = path.join(dashboardRoot, '.marts');
+const maxAgeEnv = (process.env.MBTA_MARTS_MAX_AGE_DAYS || '').trim();
+if (maxAgeEnv !== '') {
+  if (!/^\d+$/.test(maxAgeEnv)) {
+    console.error(`ERROR: Invalid MBTA_MARTS_MAX_AGE_DAYS value: ${maxAgeEnv}`);
+    process.exit(1);
+  }
+  const maxAgeDays = Number(maxAgeEnv);
+  const manifestPath = path.join(martsDir, 'marts_manifest.json');
+  let manifest;
+  try {
+    manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  } catch (err) {
+    console.error(`ERROR: Missing or invalid marts_manifest.json at ${manifestPath}`);
+    process.exit(1);
+  }
+  const maxServiceDate = manifest?.max_service_date;
+  if (typeof maxServiceDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(maxServiceDate)) {
+    console.error(`ERROR: Invalid or missing max_service_date in ${manifestPath}`);
+    process.exit(1);
+  }
+  const nowDateEnv = (process.env.MBTA_MARTS_NOW_DATE || '').trim();
+  const nowDateStr = nowDateEnv || new Date().toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(nowDateStr)) {
+    console.error(`ERROR: Invalid MBTA_MARTS_NOW_DATE value: ${nowDateStr}`);
+    process.exit(1);
+  }
+  const msPerDay = 86400000;
+  const ageDays = Math.floor(
+    (Date.parse(`${nowDateStr}T00:00:00Z`) - Date.parse(`${maxServiceDate}T00:00:00Z`)) / msPerDay
+  );
+  if (ageDays > maxAgeDays) {
+    console.error(
+      `ERROR: Marts are stale (max_service_date=${maxServiceDate}, age=${ageDays}d, max=${maxAgeDays}d)`
+    );
+    process.exit(1);
+  }
+}
+
+const linkPath = process.env.MBTA_MARTS_LINK_PATH
+  ? path.resolve(process.env.MBTA_MARTS_LINK_PATH)
+  : path.join(dashboardRoot, '.marts');
 try {
   const existing = fs.lstatSync(linkPath);
   if (!existing.isSymbolicLink()) {

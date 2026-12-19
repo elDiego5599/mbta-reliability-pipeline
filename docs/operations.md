@@ -95,6 +95,7 @@ any cutover.
 - Uninstall the Dagster agents with `bash ops/launchd/uninstall-dagster.sh`. This leaves `data/`, `.dagster/`, and the Phase 1 `launchd` agents untouched.
 - Instance metadata lives in `DAGSTER_HOME` (`@REPO@/.dagster/home`, populated from `ops/dagster/dagster.yaml`, which enforces `QueuedRunCoordinator` concurrency limits). dbt artifacts are written under `DBT_TARGET_PATH` (`@REPO@/.dagster/dbt-target`).
 - Both `dagster-daemon` and `dagster-webserver` run under `launchd` (`KeepAlive`, `ThrottleInterval` 30 seconds), log to `.dagster/logs/dagster-daemon.log` and `.dagster/logs/dagster-webserver.log`, and serve the local UI at `http://127.0.0.1:3000`.
+- `dbt_daily_job` exports `data/marts` (including `marts_manifest.json`) automatically via the `exported_marts` asset after `marts_assets`. To enable unattended S3 publishing in production, set `MBTA_S3_MARTS_URI=s3://<bucket>/marts` with dedicated non-interactive least-privilege IAM credentials (never human SSO). Shadow runs reject `MBTA_S3_MARTS_URI`.
 - Check daemon health with:
 
 ```bash

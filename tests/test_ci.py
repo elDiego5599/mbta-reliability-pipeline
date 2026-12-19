@@ -34,3 +34,9 @@ def test_dependabot_monitors_dashboard_npm():
         r"package-ecosystem:\s*npm\s+directory:\s*/dashboard",
         dependabot,
     )
+
+
+def test_deploy_dashboard_checks_mart_freshness():
+    workflow = (ROOT / ".github/workflows/deploy-dashboard.yml").read_text()
+    assert '--include "marts_manifest.json"' in workflow
+    assert "MBTA_MARTS_MAX_AGE_DAYS" in workflow
