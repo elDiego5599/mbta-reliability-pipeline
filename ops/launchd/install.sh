@@ -1,21 +1,37 @@
 #!/usr/bin/env bash
 # Install the pipeline's launchd user agents from the templates next to this script.
-# Usage: install.sh                   render, lint and (re)load the agents
-#        install.sh --render-only DIR  only render the plists into DIR (used by the tests)
+# By default only poller and prune are managed (Dagster owns compact and static).
+# Usage: install.sh [--include-legacy]                   render, lint and (re)load the agents
+#        install.sh [--include-legacy] --render-only DIR  only render the plists into DIR (used by the tests)
 set -euo pipefail
 
-AGENTS="poller compact static prune"
+AGENTS="poller prune"
 PREFIX="io.github.eldiego5599.mbta"
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 ROOT="$(cd "$script_dir/../.." && pwd -P)"
 
-case "$*" in
-  "") mode=install ;;
-  "--render-only "*) [[ $# -eq 2 ]] || { echo "usage: $0 [--render-only DIR]" >&2; exit 2; }
-    mode=render ;;
-  *) echo "usage: $0 [--render-only DIR]" >&2; exit 2 ;;
-esac
+usage() {
+  echo "usage: $0 [--include-legacy] [--render-only DIR]" >&2
+  exit 2
+}
+
+mode=install
+render_dir=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --include-legacy)
+      AGENTS="poller compact static prune"
+      shift ;;
+    --render-only)
+      [[ $# -ge 2 && "$2" != --* ]] || usage
+      mode=render
+      render_dir="$2"
+      shift 2 ;;
+    *)
+      usage ;;
+  esac
+done
 
 case "$ROOT" in
   *'&'* | *'<'* | *'>'*)
@@ -32,7 +48,7 @@ render() {  # render DIR: write one <label>.plist per agent into DIR
 }
 
 if [[ $mode == render ]]; then
-  render "$2"
+  render "$render_dir"
   exit 0
 fi
 
