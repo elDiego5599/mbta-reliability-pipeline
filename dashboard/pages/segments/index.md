@@ -26,6 +26,7 @@ SELECT
 FROM mbta.segment_speeds AS s
 LEFT JOIN mbta.route_summary AS r
     ON s.route_id = r.route_id
+WHERE s.obs_n >= 20
 GROUP BY s.route_id
 ORDER BY ord ASC, value ASC
 ```
@@ -53,7 +54,8 @@ SELECT
     p50_speed_kmh,
     p10_speed_kmh
 FROM mbta.segment_speeds
-WHERE ('${inputs.seg_mode.value}' = '%' OR mode = '${inputs.seg_mode.value}')
+WHERE obs_n >= 20
+  AND ('${inputs.seg_mode.value}' = '%' OR mode = '${inputs.seg_mode.value}')
   AND ('${inputs.seg_route.value}' = '%' OR route_id = '${inputs.seg_route.value}')
 ORDER BY
     p50_speed_kmh ASC,
@@ -70,7 +72,8 @@ SELECT
     MIN(p50_speed_kmh) AS slowest_p50_kmh,
     MAX(p50_speed_kmh) AS fastest_p50_kmh
 FROM mbta.segment_speeds
-WHERE ('${inputs.seg_mode.value}' = '%' OR mode = '${inputs.seg_mode.value}')
+WHERE obs_n >= 20
+  AND ('${inputs.seg_mode.value}' = '%' OR mode = '${inputs.seg_mode.value}')
   AND ('${inputs.seg_route.value}' = '%' OR route_id = '${inputs.seg_route.value}')
 ```
 
