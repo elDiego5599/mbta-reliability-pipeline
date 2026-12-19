@@ -5,16 +5,16 @@ using the MBTA's public GTFS Realtime feed and static GTFS schedule. It answers
 how long riders wait between buses on a route at 8 am, how often vehicles bunch,
 how fast each segment runs, and how far trips drift from schedule.
 
-**Status:** Phase 3 Stage 1 cutover active; Phase 4 live. Ingestion
-(Phase 1) and DuckDB dbt models (Phase 2) are complete. Dagster passed `7/7`
-shadow gates and now runs `silver_hourly_schedule` in production (`launchd`
-retains polling, static sync, and dry-run pruning; `static_daily_schedule` and
-`dbt_daily_schedule` remain `STOPPED`). Phase 4 LAMP validation (PR #27,
-`b77d445`), the four-page Evidence dashboard (PR #28, `b564e3e`), and GitHub
-Pages OIDC CI (PR #29, `d5fc4fa`, `073fb9a`) are merged on `main`, with the
-dashboard live at https://eldiego5599.github.io/mbta-reliability-pipeline/.
-Preliminary findings below reflect a 21-of-28-day local mart snapshot
-(`2026-11-25` to `2026-12-15`).
+**Status:** Phase 3 complete; Phase 4 live. Ingestion (Phase 1), DuckDB dbt
+models (Phase 2), and staged Dagster cutover (Phase 3) are complete. All three
+Dagster schedules (`silver_hourly_schedule`, `static_daily_schedule`, and
+`dbt_daily_schedule`) are `RUNNING` in production, while `launchd` retains only
+polling (`mbta-poller`) and dry-run pruning (`mbta-prune`). Phase 4 LAMP
+validation (PR #27, `b77d445`), the four-page Evidence dashboard (PR #28,
+`b564e3e`), and GitHub Pages OIDC CI (PR #29, `d5fc4fa`, `073fb9a`) are merged
+on `main`, with the dashboard live at
+https://eldiego5599.github.io/mbta-reliability-pipeline/. Preliminary findings
+below reflect a 21-of-28-day local mart snapshot (`2026-11-25` to `2026-12-15`).
 
 ## Verified Results at a Glance
 
@@ -30,11 +30,13 @@ Preliminary findings below reflect a 21-of-28-day local mart snapshot
 | Command | What it does |
 |---|---|
 | `mbta-poller` (`launchd`) | Fetches vehicle positions (every 30 s), trip updates (every 300 s) and alerts (every 60 s, ETag) into zstd bronze files, one `fetch_log` row per attempt |
-| `silver_hourly_schedule` (`dagster-daemon`) | Turns one UTC hour of bronze snapshots into one deduplicated Parquet file per feed in silver, byte-identical on re-run (Stage 1 cutover; replaces `launchd` `mbta-compact`) |
-| `mbta-static` (`launchd`) | Downloads the static GTFS zip when it changes and stores each version as Parquet |
+| `silver_hourly_schedule` (`dagster-daemon`) | Turns one UTC hour of bronze snapshots into one deduplicated Parquet file per feed in silver, byte-identical on re-run (`:05` UTC) |
+| `static_daily_schedule` (`dagster-daemon`) | Downloads the static GTFS zip when it changes and stores each version as Parquet (`04:00` `America/Bogota` / `09:00` UTC) |
+| `dbt_daily_schedule` (`dagster-daemon`) | Builds staging, intermediate, and mart models plus data-quality tests in DuckDB (`04:40` `America/Bogota` / `09:40` UTC) |
 | `mbta-prune` (`launchd`, dry run) | Checks bronze hours older than 14 days against silver metadata; dry run unless `--apply` |
 | `mbta-status` (`make status`) | Read-only report of last fetches, today's UTC bronze coverage, and disk usage |
-| `dbt build` (`make dbt-build`, `make dbt-fixture`) | Builds staging, intermediate, and mart models plus data-quality tests in DuckDB |
+| `mbta-export-marts` (`make export-marts`) | Exports DuckDB mart tables to ZSTD-compressed Parquet files for downstream dashboard publishing |
+| `dbt build` (`make dbt-build`, `make dbt-fixture`) | Manual or fixture build of staging, intermediate, and mart models plus data-quality tests in DuckDB |
 
 ## Architecture & Stack
 
@@ -110,7 +112,7 @@ Static Evidence site in `dashboard/` querying exported mart Parquet files (`MBTA
 ## Limitations & Known Warnings (as of 2026-12-15)
 
 1. **Mac sleep gaps:** Collection runs on a personal Mac under `launchd` with `caffeinate -i`; closing the lid stops polling. On `2026-12-14` UTC, hours 00 to 17 recorded 0% to 37% coverage, while hours 20 to 21 reached `120/120` (100% silver) for `VehiclePositions` and `12/12` (100% silver) for `TripUpdates`.
-2. **Orchestration Stage 1 cutover:** Dagster passed `7/7` shadow gates and now runs `silver_hourly_schedule` in production (`mbta-compact` unloaded); `static_daily_schedule` and `dbt_daily_schedule` remain `STOPPED` while `launchd` handles polling, static sync, and dry-run pruning.
+2. **Manual mart export and S3 publish:** Dagster runs `silver`, `static`, and `dbt` on schedule, while `mbta-export-marts` and S3 sync for GitHub Pages remain manual until automated (see issue #31).
 3. **Dry-run retention:** `mbta-prune` runs daily in dry-run mode (`--apply` is not enabled yet).
 4. **Known data-quality warnings:** The 20-day cold build reports `WARN=5`, including 91 backward crossings with `valid` status and 14 trip-start-date ambiguity reports across 11 vehicle/trip/date combinations in shadow validation.
 5. **28-day findings window in progress:** Track D findings below reflect 21 of 28 days collected (`2026-11-25` to `2026-12-15`) and will be refreshed once the 28-day window closes.
