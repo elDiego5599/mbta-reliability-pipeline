@@ -1,21 +1,29 @@
-from datetime import UTC, datetime
+import json
+import subprocess
+from datetime import UTC, date, datetime
 
+import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
+import pytest
 from dagster import (
     AllPartitionMapping,
     AssetKey,
     DefaultScheduleStatus,
     Definitions,
+    Failure,
     in_process_executor,
 )
 
+from mbta_reliability.export_marts import MART_SCHEMA, MART_TABLES
 from mbta_reliability.orchestration.definitions import (
     DBT_DAILY_JOB,
     DBT_DAILY_SCHEDULE,
     INTERMEDIATE_SELECT,
     STAGING_SELECT,
+    _sync_marts_to_s3,
     defs,
+    exported_marts,
     intermediate_assets,
     marts_assets,
     staging_assets,
@@ -74,7 +82,7 @@ def test_daily_schedule_materializes_the_complete_dbt_asset_graph() -> None:
         spec.key
         for spec in defs.resolve_all_asset_specs()
         if spec.key.path[0] in {"staging", "intermediate", "marts"}
-    }
+    } | {AssetKey(["exported_marts"])}
     selected_keys = DBT_DAILY_JOB.selection.resolve(defs.resolve_asset_graph())
 
     assert selected_keys == expected_keys
@@ -182,8 +190,89 @@ def test_dbt_daily_job_uses_in_process_executor_and_concurrency_tags() -> None:
 
 def test_definitions_and_dbt_assets_protect_adhoc_ui_runs() -> None:
     assert defs.executor == in_process_executor
-    for dbt_asset_def in (staging_assets, intermediate_assets, marts_assets):
+    for dbt_asset_def in (staging_assets, intermediate_assets, marts_assets, exported_marts):
         assert dbt_asset_def.op.tags.get("duckdb_writer") == "warehouse"
+
+
+def _write_minimal_warehouse(db_path) -> None:
+    con = duckdb.connect(str(db_path))
+    try:
+        con.execute(f"CREATE SCHEMA {MART_SCHEMA}")
+        for table in MART_TABLES:
+            con.execute(f"CREATE TABLE {MART_SCHEMA}.{table} (service_date DATE, val INTEGER)")
+            con.execute(
+                f"INSERT INTO {MART_SCHEMA}.{table} VALUES (?, ?)",
+                [date(2026, 12, 19), 1],
+            )
+    finally:
+        con.close()
+
+
+def test_exported_marts_depends_on_all_mart_assets() -> None:
+    spec = exported_marts.get_asset_spec()
+    assert {dep.asset_key for dep in spec.deps} == set(marts_assets.keys)
+
+
+def test_exported_marts_shadow_export_and_s3_guard(tmp_path, monkeypatch) -> None:
+    shadow_data = tmp_path / "shadow-data"
+    warehouse = tmp_path / "shadow.duckdb"
+    _write_minimal_warehouse(warehouse)
+
+    monkeypatch.setenv("MBTA_DAGSTER_MODE", "shadow")
+    monkeypatch.setenv("MBTA_DAGSTER_DATA_DIR", str(shadow_data))
+    monkeypatch.setenv("MBTA_WAREHOUSE", str(warehouse))
+    monkeypatch.delenv("MBTA_S3_MARTS_URI", raising=False)
+
+    called = []
+    monkeypatch.setattr(subprocess, "run", lambda *a, **kw: called.append((a, kw)))
+
+    result = exported_marts()
+    assert not called
+    out_dir = shadow_data / "marts"
+    assert (out_dir / "marts_manifest.json").is_file()
+    manifest = json.loads((out_dir / "marts_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["max_service_date"] == "2026-12-19"
+    assert result.metadata["s3_synced"] is False
+    assert result.metadata["tables"] == len(MART_TABLES)
+
+    monkeypatch.setenv("MBTA_S3_MARTS_URI", "s3://example-bucket/marts")
+    with pytest.raises(Failure, match="shadow mode"):
+        exported_marts()
+
+
+def test_sync_marts_to_s3_validation_and_command(tmp_path, monkeypatch) -> None:
+    with pytest.raises(Failure, match="s3://"):
+        _sync_marts_to_s3(tmp_path, "https://not-s3/bucket")
+
+    commands = []
+
+    def fake_ok(cmd, **kwargs):
+        commands.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_ok)
+    _sync_marts_to_s3(tmp_path, "s3://example-bucket/marts")
+    assert commands == [
+        [
+            "aws",
+            "s3",
+            "sync",
+            str(tmp_path),
+            "s3://example-bucket/marts",
+            "--delete",
+            "--only-show-errors",
+        ]
+    ]
+
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda cmd, **kwargs: subprocess.CompletedProcess(
+            cmd, 1, stdout="", stderr="access denied"
+        ),
+    )
+    with pytest.raises(Failure, match="access denied"):
+        _sync_marts_to_s3(tmp_path, "s3://example-bucket/marts")
 
 
 def test_static_versions_check_fails_on_missing_or_empty_parquet(tmp_path) -> None:

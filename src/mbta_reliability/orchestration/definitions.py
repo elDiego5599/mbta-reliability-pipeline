@@ -1,6 +1,7 @@
 """Dagster asset graph for pipeline transformations."""
 
 import os
+import subprocess
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
@@ -10,19 +11,24 @@ from dagster import (
     AssetSelection,
     DefaultScheduleStatus,
     Definitions,
+    Failure,
+    MaterializeResult,
     ScheduleDefinition,
+    asset,
     define_asset_job,
     in_process_executor,
     resource,
 )
 from dagster_dbt import DagsterDbtTranslator, DbtCliResource, DbtProject, dbt_assets
 
+from mbta_reliability.export_marts import export_marts
 from mbta_reliability.orchestration.quality_checks import (
     SILVER_MISSING_BRONZE_CHECKS,
     static_versions_valid,
     vehicle_positions_freshness,
 )
 from mbta_reliability.orchestration.shadow_paths import (
+    dagster_data_dir,
     dagster_mode,
     dagster_warehouse_environment,
     dagster_warehouse_path,
@@ -136,9 +142,52 @@ def marts_assets(context, dbt: DbtCliResource):
     yield from _shadow_dbt_cli(context, dbt).stream()
 
 
+def _sync_marts_to_s3(out_dir: Path, s3_uri: str) -> None:
+    if not s3_uri.startswith("s3://"):
+        raise Failure(f"MBTA_S3_MARTS_URI must start with s3://, got {s3_uri!r}")
+    result = subprocess.run(
+        ["aws", "s3", "sync", str(out_dir), s3_uri, "--delete", "--only-show-errors"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        detail = result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
+        raise Failure(f"Failed to sync marts to {s3_uri}: {detail}")
+
+
+@asset(
+    deps=sorted(marts_assets.keys),
+    op_tags={"duckdb_writer": "warehouse"},
+)
+def exported_marts() -> MaterializeResult:
+    """Export DuckDB marts to Parquet and optionally sync to S3."""
+    mode = dagster_mode()
+    s3_uri = os.environ.get("MBTA_S3_MARTS_URI", "").strip()
+    if s3_uri and mode != "production":
+        raise Failure("MBTA_S3_MARTS_URI is not allowed in shadow mode")
+
+    warehouse = dagster_warehouse_path()
+    out_dir = dagster_data_dir() / "marts"
+    results = export_marts(warehouse, out_dir)
+    if s3_uri:
+        _sync_marts_to_s3(out_dir, s3_uri)
+
+    return MaterializeResult(
+        metadata={
+            "out_dir": str(out_dir),
+            "tables": len(results),
+            "rows": sum(r.rows for r in results),
+            "s3_synced": bool(s3_uri),
+        }
+    )
+
+
 DBT_DAILY_JOB = define_asset_job(
     name="dbt_daily_job",
-    selection=AssetSelection.assets(staging_assets, intermediate_assets, marts_assets),
+    selection=AssetSelection.assets(
+        staging_assets, intermediate_assets, marts_assets, exported_marts
+    ),
     executor_def=in_process_executor,
     tags={"duckdb_writer": "warehouse"},
 )
@@ -152,7 +201,14 @@ DBT_DAILY_SCHEDULE = ScheduleDefinition(
 
 
 defs = Definitions(
-    assets=[*SILVER_ASSETS, *STATIC_ASSETS, staging_assets, intermediate_assets, marts_assets],
+    assets=[
+        *SILVER_ASSETS,
+        *STATIC_ASSETS,
+        staging_assets,
+        intermediate_assets,
+        marts_assets,
+        exported_marts,
+    ],
     asset_checks=[
         vehicle_positions_freshness,
         static_versions_valid,

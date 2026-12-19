@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import json
 import os
 import re
 import shutil
@@ -11,12 +12,14 @@ import sys
 import tempfile
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 import duckdb
 import pyarrow.parquet as pq
 
 MART_SCHEMA = "marts"
+MANIFEST_FILENAME = "marts_manifest.json"
 MART_TABLES: tuple[str, ...] = (
     "dim_routes",
     "dim_stops",
@@ -45,13 +48,29 @@ def _validate_identifier(name: str, kind: str) -> str:
     return name
 
 
+def _write_manifest(
+    staging_dir: Path,
+    staged: list[tuple[str, int, int]],
+    max_service_date: str | None,
+) -> None:
+    manifest = {
+        "exported_at_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "max_service_date": max_service_date,
+        "tables": {table: {"rows": rows, "bytes_written": size} for table, rows, size in staged},
+    }
+    (staging_dir / MANIFEST_FILENAME).write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+    )
+
+
 def _export_staged_tables(
     con: duckdb.DuckDBPyConnection,
     staging_dir: Path,
     schema: str,
     tables: tuple[str, ...],
-) -> list[tuple[str, int, int]]:
+) -> tuple[list[tuple[str, int, int]], str | None]:
     staged: list[tuple[str, int, int]] = []
+    max_service_date: str | None = None
     con.execute("BEGIN TRANSACTION")
     try:
         for table in tables:
@@ -80,12 +99,21 @@ def _export_staged_tables(
                     f"expected {expected_rows}, got {actual_rows}"
                 )
             staged.append((table, expected_rows, size))
+
+        if "agg_route_hour_reliability" in tables:
+            date_row = con.execute(
+                f"SELECT CAST(MAX(service_date) AS VARCHAR) "
+                f"FROM {schema}.agg_route_hour_reliability"
+            ).fetchone()
+            if date_row is not None and date_row[0] is not None:
+                max_service_date = str(date_row[0])
+
         con.execute("COMMIT")
     except BaseException:
         with contextlib.suppress(duckdb.Error):
             con.execute("ROLLBACK")
         raise
-    return staged
+    return staged, max_service_date
 
 
 def _swap_staging_dir(staging_dir: Path, out_dir: Path) -> None:
@@ -124,10 +152,11 @@ def export_marts(
     try:
         con = duckdb.connect(str(warehouse_path), read_only=True)
         try:
-            staged = _export_staged_tables(con, staging_dir, schema, tables)
+            staged, max_service_date = _export_staged_tables(con, staging_dir, schema, tables)
         finally:
             con.close()
 
+        _write_manifest(staging_dir, staged, max_service_date)
         _swap_staging_dir(staging_dir, out_dir)
         return [
             ExportResult(

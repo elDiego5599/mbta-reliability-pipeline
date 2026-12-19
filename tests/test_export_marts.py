@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+import os
+import subprocess
 from datetime import date, datetime
 from pathlib import Path
 
@@ -9,6 +12,9 @@ import pyarrow.parquet as pq
 import pytest
 
 from mbta_reliability.export_marts import MART_SCHEMA, MART_TABLES, ExportResult, export_marts, main
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+CHECK_MARTS_SCRIPT = REPO_ROOT / "dashboard" / "scripts" / "check_marts.mjs"
 
 
 def _create_mart_warehouse(
@@ -188,3 +194,88 @@ def test_cli_happy_path(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
         assert table in captured.out
         assert (out_dir / table / f"{table}.parquet").is_file()
     assert f"exported {len(MART_TABLES)} tables" in captured.out
+
+
+def test_export_marts_writes_manifest(tmp_path: Path) -> None:
+    warehouse = tmp_path / "warehouse.duckdb"
+    out_dir = tmp_path / "marts"
+    expected_counts = _create_mart_warehouse(warehouse)
+
+    export_marts(warehouse, out_dir)
+
+    manifest_path = out_dir / "marts_manifest.json"
+    assert manifest_path.is_file()
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["exported_at_utc"].endswith("Z")
+    assert manifest["max_service_date"] == "2026-01-06"
+    assert set(manifest["tables"].keys()) == set(MART_TABLES)
+    for table in MART_TABLES:
+        assert manifest["tables"][table]["rows"] == expected_counts[table]
+        assert manifest["tables"][table]["bytes_written"] > 0
+
+
+def test_export_marts_manifest_none_without_agg_table(tmp_path: Path) -> None:
+    warehouse = tmp_path / "warehouse.duckdb"
+    out_dir = tmp_path / "marts"
+    _create_mart_warehouse(warehouse, tables=("dim_routes",))
+
+    export_marts(warehouse, out_dir, tables=("dim_routes",))
+
+    manifest = json.loads((out_dir / "marts_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["max_service_date"] is None
+    assert set(manifest["tables"].keys()) == {"dim_routes"}
+
+
+def _run_check_marts(
+    marts_dir: Path, link_path: Path, **extra_env: str
+) -> subprocess.CompletedProcess[str]:
+    env = {
+        **os.environ,
+        "MBTA_MARTS_DIR": str(marts_dir),
+        "MBTA_MARTS_LINK_PATH": str(link_path),
+    }
+    env.pop("MBTA_MARTS_MAX_AGE_DAYS", None)
+    env.pop("MBTA_MARTS_NOW_DATE", None)
+    env.update(extra_env)
+    return subprocess.run(
+        ["node", str(CHECK_MARTS_SCRIPT)],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+
+
+def test_check_marts_freshness_gate(tmp_path: Path) -> None:
+    warehouse = tmp_path / "warehouse.duckdb"
+    out_dir = tmp_path / "marts"
+    link_path = tmp_path / "link"
+    _create_mart_warehouse(warehouse)
+    export_marts(warehouse, out_dir)
+    manifest_path = out_dir / "marts_manifest.json"
+
+    # Without MBTA_MARTS_MAX_AGE_DAYS, passes even if manifest is absent.
+    saved_manifest = manifest_path.read_text(encoding="utf-8")
+    manifest_path.unlink()
+    res = _run_check_marts(out_dir, link_path)
+    assert res.returncode == 0, res.stderr
+
+    # With MBTA_MARTS_MAX_AGE_DAYS set and missing manifest, fails.
+    res = _run_check_marts(
+        out_dir, link_path, MBTA_MARTS_MAX_AGE_DAYS="3", MBTA_MARTS_NOW_DATE="2026-01-08"
+    )
+    assert res.returncode == 1
+    assert "marts_manifest.json" in res.stderr
+
+    # Restore manifest: max_service_date is 2026-01-06.
+    manifest_path.write_text(saved_manifest, encoding="utf-8")
+    res_fresh = _run_check_marts(
+        out_dir, link_path, MBTA_MARTS_MAX_AGE_DAYS="3", MBTA_MARTS_NOW_DATE="2026-01-09"
+    )
+    assert res_fresh.returncode == 0, res_fresh.stderr
+
+    res_stale = _run_check_marts(
+        out_dir, link_path, MBTA_MARTS_MAX_AGE_DAYS="3", MBTA_MARTS_NOW_DATE="2026-01-10"
+    )
+    assert res_stale.returncode == 1
+    assert "stale" in res_stale.stderr.lower()
