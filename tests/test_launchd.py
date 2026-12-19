@@ -13,27 +13,45 @@ LABELS = {
 }
 
 
-def render(script_root, out):
+DEFAULT_AGENT_KEYS = ("poller", "prune")
+
+
+def render(script_root, out, extra_args=()):
     return subprocess.run(
-        ["bash", str(script_root / "ops/launchd/install.sh"), "--render-only", str(out)],
+        [
+            "bash",
+            str(script_root / "ops/launchd/install.sh"),
+            *extra_args,
+            "--render-only",
+            str(out),
+        ],
         capture_output=True,
         text=True,
         check=False,
     )
 
 
-def rendered_plists(tmp_path, script_root=ROOT):
+def rendered_plists(tmp_path, extra_args=(), script_root=ROOT):
     out = tmp_path / "rendered"
-    result = render(script_root, out)
+    result = render(script_root, out, extra_args=extra_args)
     assert result.returncode == 0, result.stderr
     return out
 
 
-def test_renders_one_plist_per_agent(tmp_path):
+def test_renders_only_launchd_owned_agents_by_default(tmp_path):
     out = rendered_plists(tmp_path)
+    assert sorted(path.name for path in out.iterdir()) == sorted(
+        f"{LABELS[key]}.plist" for key in DEFAULT_AGENT_KEYS
+    )
+
+
+def test_renders_legacy_agents_only_with_flag(tmp_path):
+    out = rendered_plists(tmp_path, extra_args=("--include-legacy",))
     assert sorted(path.name for path in out.iterdir()) == sorted(
         f"{label}.plist" for label in LABELS.values()
     )
+    for path in out.iterdir():
+        assert "@" not in path.read_text()
 
 
 def test_no_placeholder_left(tmp_path):
@@ -67,7 +85,7 @@ def test_poller_plist(tmp_path):
 
 
 def test_compact_plist(tmp_path):
-    out = rendered_plists(tmp_path)
+    out = rendered_plists(tmp_path, extra_args=("--include-legacy",))
     with (out / f"{LABELS['compact']}.plist").open("rb") as handle:
         plist = plistlib.load(handle)
 
@@ -87,7 +105,7 @@ def test_compact_plist(tmp_path):
 
 
 def test_static_plist(tmp_path):
-    out = rendered_plists(tmp_path)
+    out = rendered_plists(tmp_path, extra_args=("--include-legacy",))
     with (out / f"{LABELS['static']}.plist").open("rb") as handle:
         plist = plistlib.load(handle)
 
@@ -173,13 +191,19 @@ def test_path_with_ampersand_is_refused(tmp_path):
 
 
 def test_unknown_argument_exits_2(tmp_path):
-    result = subprocess.run(
-        ["bash", str(ROOT / "ops/launchd/install.sh"), "--bogus"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 2
+    script = str(ROOT / "ops/launchd/install.sh")
+    for args in (
+        ["--bogus"],
+        ["--render-only"],
+        ["--render-only", "--include-legacy"],
+    ):
+        result = subprocess.run(
+            ["bash", script, *args],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 2, f"expected exit 2 for {args}, got {result.returncode}"
 
 
 DAGSTER_LABELS = {
