@@ -15,6 +15,6 @@
     "@evidence-dev/evidence": "40.1.8"
   },
   "devDependencies": {
-    "typescript": "5.4.2"
+    "typescript": "7.0.2"
   }
 }
