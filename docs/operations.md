@@ -2,14 +2,16 @@
 
 ## What runs
 
-Four launchd user agents run the pipeline:
+Two pipeline `launchd` agents and two Dagster `launchd` agents run the pipeline:
 
 - `io.github.eldiego5599.mbta.poller`: always running with `KeepAlive`, restarts after 30 seconds, and runs once when loaded. It is wrapped in `caffeinate -i`.
-- `io.github.eldiego5599.mbta.compact`: runs at minute 10 every hour with `--pending`, and runs once when loaded.
-- `io.github.eldiego5599.mbta.static`: runs daily at 04:00 local time, and runs once when loaded.
 - `io.github.eldiego5599.mbta.prune`: runs daily at 04:30 local time, and runs once when loaded. It is a dry run for now; see Bronze retention.
+- `io.github.eldiego5599.mbta.dagster-daemon`: always running with `KeepAlive`, executing `silver_hourly_schedule` (`:05` UTC), `static_daily_schedule` (`04:00` `America/Bogota`), and `dbt_daily_schedule` (`04:40` `America/Bogota`).
+- `io.github.eldiego5599.mbta.dagster-webserver`: always running with `KeepAlive`, serving the local UI at `http://127.0.0.1:3000`.
 
-Logs are at `data/logs/poller.log`, `data/logs/compact.log`, `data/logs/static.log`, and `data/logs/prune.log`. Each compact, static and prune run starts with a `run at <UTC time>` line, so a quiet run still shows the agent is alive.
+The legacy `io.github.eldiego5599.mbta.compact` and `io.github.eldiego5599.mbta.static` `launchd` agents are retired after the Phase 3 Dagster cutover. Their templates remain in `ops/launchd/` for rollback only via `ops/launchd/install.sh --include-legacy`.
+
+Logs are at `data/logs/poller.log`, `data/logs/prune.log`, `.dagster/logs/dagster-daemon.log`, and `.dagster/logs/dagster-webserver.log`. Each prune run starts with a `run at <UTC time>` line, so a quiet run still shows the agent is alive.
 
 ## Logs
 
@@ -155,7 +157,7 @@ uv sync
 ops/launchd/install.sh
 ```
 
-Rerun the install script after editing a template.
+Rerun the install script after editing a template. By default `ops/launchd/install.sh` manages only `poller` and `prune`; pass `--include-legacy` only when rolling back `compact` and `static` to `launchd`.
 
 ## Check
 
@@ -214,19 +216,21 @@ for five minutes: 300 seconds passes and 301 seconds fails. The command exits
 ```bash
 git pull && uv sync
 launchctl kill SIGTERM gui/$(id -u)/io.github.eldiego5599.mbta.poller
+launchctl kickstart -k gui/$(id -u)/io.github.eldiego5599.mbta.dagster-daemon
+launchctl kickstart -k gui/$(id -u)/io.github.eldiego5599.mbta.dagster-webserver
 ```
 
-`KeepAlive` restarts the poller with the new code after the 30 second throttle.
+`KeepAlive` restarts the poller with the new code after the 30 second throttle. Restart both Dagster agents because they load definitions at process startup and otherwise keep running stale code after `git pull`.
 
-The batch agents pick up the new code on their next run.
+`mbta-prune` picks up the new code on its next daily run.
 
 ## Run a job now
 
 ```bash
-launchctl kickstart gui/$(id -u)/io.github.eldiego5599.mbta.compact
-launchctl kickstart gui/$(id -u)/io.github.eldiego5599.mbta.static
 launchctl kickstart gui/$(id -u)/io.github.eldiego5599.mbta.prune
 ```
+
+Trigger `silver_hourly_job`, `static_daily_job`, and `dbt_daily_job` from the local Dagster UI at `http://127.0.0.1:3000` or with `DAGSTER_HOME="$PWD/.dagster/home" uv run dagster job execute -m mbta_reliability.orchestration.definitions -j <job_name>`.
 
 ## Compaction details
 

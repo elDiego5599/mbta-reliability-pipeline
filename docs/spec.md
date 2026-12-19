@@ -423,10 +423,10 @@ Pages ([ADR 0006](adr/0006-evidence-dashboard.md)), linked from the README. The
 hosted Evidence Studio service is not used. Pages: Network Overview, Route
 Detail (headway p50 and p90 by hour against schedule, bunching), Segment Speed
 (OpenStreetMap basemap with OpenStreetMap attribution), and Data Coverage &
-Methodology. As of 2026-12-15, the LAMP validation (`feat/lamp-validation`),
-Evidence dashboard (`feat/evidence-dashboard`), and GitHub Pages OIDC workflow
-(`feat/github-pages-deploy`) are built on feature branches awaiting merge into
-`main`, Action SHA pinning, `terraform apply`, and Pages activation.
+Methodology. LAMP validation (PR #27, `b77d445`), the Evidence dashboard
+(PR #28, `b564e3e`), and the GitHub Pages OIDC workflow (PR #29, `d5fc4fa`,
+`073fb9a`) are merged on `main`, the Terraform OIDC reader role is applied,
+and the site is live on GitHub Pages.
 
 Query results are embedded in the static build, so pages query aggregated
 marts only, never silver or row-level facts, to keep the site small and fast.
@@ -450,8 +450,8 @@ keeps working if the dashboard is down.
 |---|---|---|
 | 1. Ingestion (done) | Poller, bronze, fetch log, compaction to silver, static versioning, launchd unit, pytest suite, CI | Seven days of data collected with coverage reported, and the volume table in section 3 replaced by measured numbers |
 | 2. dbt (done) | Staging, intermediate and marts with tests and unit tests | `dbt build` green on real data; headways for 3 hand-checked routes match a manual calculation |
-| 3. Orchestration (active) | Dagster assets, schedules and asset checks | Dagster owns silver compaction, static GTFS sync, and dbt after isolated checks pass and each writer is cut over without overlap; poller stays in launchd and prune stays dry-run |
-| 4. Dashboard and findings (in progress) | Evidence static site on mart Parquet/DuckDB, GitHub Pages deploy, README findings, validation against LAMP | Public dashboard linked; four weeks of findings (21 of 28 days collected as of 2026-12-15); agreement with MBTA LAMP reported (Tier 1 112/136 82.4%, Tier 2a 109/111 98.2%, Tier 2b 17/17 100.0%; awaiting merge into `main`) |
+| 3. Orchestration (done) | Dagster assets, schedules and asset checks | All three Dagster schedules (`silver`, `static`, `dbt`) running in production after staged cutover; `launchd` retains poller and dry-run prune |
+| 4. Dashboard and findings (in progress) | Evidence static site on mart Parquet/DuckDB, GitHub Pages deploy, README findings, validation against LAMP | Public dashboard live on GitHub Pages (PRs #27-#29 merged); agreement with MBTA LAMP reported (Tier 1 112/136 82.4%, Tier 2a 109/111 98.2%, Tier 2b 17/17 100.0%); final 28-day README findings pending `2026-12-22` |
 
 ## 14. Open questions
 
