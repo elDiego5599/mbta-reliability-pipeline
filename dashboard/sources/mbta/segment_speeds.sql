@@ -62,7 +62,6 @@ segments AS (
         ts.stop_name,
         midpoint_lat,
         midpoint_lon
-    HAVING COUNT(*) >= 20
 )
 SELECT
     route_id,

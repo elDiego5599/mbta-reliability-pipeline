@@ -53,3 +53,24 @@ jobs:
           MBTA_DATA_DIR: ${{ runner.temp }}/fixture
           MBTA_WAREHOUSE: ${{ runner.temp }}/fixture/warehouse.duckdb
         run: uv run python tests/dbt_quality_checks.py
+      - name: Export fixture marts
+        run: uv run mbta-export-marts --warehouse "${{ runner.temp }}/fixture/warehouse.duckdb" --out "${{ runner.temp }}/fixture/marts"
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - name: Install dashboard dependencies
+        working-directory: dashboard
+        run: npm ci
+      - name: Build Evidence dashboard on fixture marts
+        working-directory: dashboard
+        env:
+          MBTA_MARTS_DIR: ${{ runner.temp }}/fixture/marts
+          NODE_OPTIONS: "--max-old-space-size=4096"
+        run: npm run build
+      - name: Verify generated dashboard artifacts
+        run: |
+          test -f dashboard/build/index.html
+          test -f dashboard/build/.nojekyll
