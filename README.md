@@ -5,25 +5,27 @@ using the MBTA's public GTFS Realtime feed and static GTFS schedule. It answers
 how long riders wait between buses on a route at 8 am, how often vehicles bunch,
 how fast each segment runs, and how far trips drift from schedule.
 
-**Status:** Phase 3 complete; Phase 4 live. Ingestion (Phase 1), DuckDB dbt
-models (Phase 2), and staged Dagster cutover (Phase 3) are complete. All three
-Dagster schedules (`silver_hourly_schedule`, `static_daily_schedule`, and
-`dbt_daily_schedule`) are `RUNNING` in production, while `launchd` retains only
-polling (`mbta-poller`) and dry-run pruning (`mbta-prune`). Phase 4 LAMP
-validation (PR #27, `b77d445`), the four-page Evidence dashboard (PR #28,
-`b564e3e`), and GitHub Pages OIDC CI (PR #29, `d5fc4fa`, `073fb9a`) are merged
-on `main`, with the dashboard live at
-https://eldiego5599.github.io/mbta-reliability-pipeline/. Preliminary findings
-below reflect a 21-of-28-day local mart snapshot (`2026-11-25` to `2026-12-15`).
+**Status:** Complete through Phase 4. Ingestion (Phase 1), DuckDB dbt models
+(Phase 2), Dagster orchestration (Phase 3), LAMP validation, the four-page
+Evidence dashboard, and GitHub Pages OIDC CI (Phase 4) are merged on `main`.
+The 28-day local collection window (`2026-11-25` to `2026-12-22`) is closed,
+all local `launchd` services are stopped, and the final marts are published at
+https://eldiego5599.github.io/mbta-reliability-pipeline/.
+
+## Dashboard Preview
+
+| Network Overview | Route Detail | Segment Speed |
+|---|---|---|
+| ![Network Overview showing mode reliability, daily trends, and KPIs](docs/assets/dashboard-overview.png) | ![Route Detail showing hourly headway profiles and bunching rates](docs/assets/dashboard-routes.png) | ![Segment Speed showing OpenStreetMap corridor speeds and slowest links](docs/assets/dashboard-segments.png) |
 
 ## Verified Results at a Glance
 
-- **20-day silver volume (`2026-11-25` to `2026-12-14`):** 46.86M rows across `VehiclePositions` (5,244,243), `TripUpdates` (40,994,829), and `Alerts` (620,187), plus 341 MB static GTFS.
-- **20-day cold `dbt build`:** `30.23 s` (`PASS=331 WARN=5 ERROR=0`) on DuckDB over Parquet.
+- **28-day silver volume (`2026-11-25` to `2026-12-22`):** 101.61M rows across `VehiclePositions` (13,805,826), `TripUpdates` (86,192,875), and `Alerts` (1,610,670), plus 11 static GTFS snapshots (478.7 MiB).
+- **28-day Dagster `dbt_daily_job` (`2026-12-23`):** `3m38s` end-to-end including `exported_marts` (`PASS=327 WARN=4 ERROR=0`, 3.31M mart rows exported across 6 Parquet tables).
 - **Query optimization:** `int_stop_crossings` reduced from OOM (`>14.4 GiB` / `422.76 s`) to `2.78 s`, verified with `EXCEPT ALL = 0` across 823,756 rows.
-- **Verification suite:** `303` pytest tests + `343/343` fixture dbt checks (`4.55 s`) + `7/7` isolated Dagster shadow-validation gates.
+- **Verification suite:** `336` pytest tests, `343/343` fixture dbt checks (`4.55 s`), and `7/7` isolated Dagster shadow-validation gates.
 
-*Scope caveat: metrics are as of `2026-12-14` on a single-host local Mac evaluation, not a 24/7 cloud deployment.*
+*Scope caveat: collected on a single-host local Mac evaluation (`2026-11-25` to `2026-12-22`), with overnight/early-morning sleep gaps documented below.*
 
 ## What Runs Today
 
@@ -65,22 +67,22 @@ choice is documented in [docs/adr/](docs/adr/).
 
 ## Data Volume, Benchmarks, and Verification
 
-**20-day silver and static dataset (`2026-11-25` to `2026-12-14`):**
+**28-day silver and static dataset (`2026-11-25` to `2026-12-22`):**
 
 | Feed / Dataset | Files | Size | Rows |
 |---|---|---|---|
-| `VehiclePositions` (silver) | 443 | 69 MB | 5,244,243 |
-| `TripUpdates` (silver) | 441 | 210 MB | 40,994,829 |
-| `Alerts` (silver) | 443 | 43 MB | 620,187 |
-| Static GTFS | 1 snapshot | 341 MB (340.8 MiB) | schedule tables |
+| `VehiclePositions` (silver) | 633 | 169.9 MB | 13,805,826 |
+| `TripUpdates` (silver) | 631 | 429.0 MB | 86,192,875 |
+| `Alerts` (silver) | 635 | 64.5 MB | 1,610,670 |
+| Static GTFS | 11 snapshots | 478.7 MiB | schedule tables |
 
-**Local disk snapshot (`2026-12-14T22:23:25Z`):** bronze `981.6 MiB`, silver
-`330.3 MiB`, static `340.8 MiB`, logs `6.1 MiB`, free `42.0 GiB` (retaining
-source-reported `MB` silver totals alongside `MiB` / `GiB` from `make status`).
+**Local disk snapshot (`2026-12-23T15:52:25Z`):** bronze `2.4 GiB`, silver
+`660.1 MiB`, static `478.7 MiB`, logs `15.4 MiB`, free `45.5 GiB` (retaining
+decimal `MB` silver totals alongside `MiB` / `GiB` from `make status`).
 
 **Performance and test scope:**
-- **Unit and synthetic checks:** `303` pytest tests and `343/343` fixture `dbt build` checks (`4.55 s`) validate Python logic and synthetic transformations without real data.
-- **Local real-data E2E runs:** The 20-day cold `dbt build` ran in `30.23 s` (`PASS=331 WARN=5 ERROR=0`), `int_stop_crossings` dropped from OOM (`>14.4 GiB` / `422.76 s`) to `2.78 s` (`EXCEPT ALL = 0` across 823,756 rows), and Dagster passed `7/7` isolated shadow-validation gates against collected local data.
+- **Unit and synthetic checks:** `336` pytest tests and `343/343` fixture `dbt build` checks (`4.55 s`) validate Python logic and synthetic transformations without real data.
+- **Local real-data E2E runs:** The final 28-day Dagster `dbt_daily_job` (`2026-12-23`) completed in `3m38s` including `exported_marts` (`PASS=327 WARN=4 ERROR=0`, 3.31M rows across 6 Parquet marts). `int_stop_crossings` dropped from OOM (`>14.4 GiB` / `422.76 s`) to `2.78 s` (`EXCEPT ALL = 0` across 823,756 rows), and Dagster passed `7/7` isolated shadow-validation gates against collected local data.
 
 ## LAMP Rapid Transit Validation
 
@@ -99,23 +101,30 @@ Static Evidence site in `dashboard/` querying exported mart Parquet files (`MBTA
 - **Segment Speed (`/segments/`):** Mode and route filters, interactive OpenStreetMap `PointMap` (`>= 20` valid traversals, OpenStreetMap attribution), and slowest-segments table (`p50`, `p10` in `km/h`).
 - **Data Coverage & Methodology (`/coverage/`):** Hourly `VehiclePositions` feed coverage heatmap (`90%` reporting floor), exclusion breakdowns, metric definitions, and LAMP validation summary.
 
-## Preliminary Findings (21 of 28 Days, Local Snapshot: 2026-11-25 to 2026-12-15)
+## Final Findings (28 Days: 2026-11-25 to 2026-12-22)
 
-*Caveat: Computed from a 21-of-28-day local Mac mart snapshot (`2026-11-25` through `2026-12-15`, where `2026-12-15` is partial and overnight/early-morning hours have Mac sleep gaps; distinct from the 20 closed-day LAMP window ending `2026-12-14`). Will be refreshed after the 28-day collection window.*
+*Caveat: Computed from the closed 28-day local mart window (`2026-11-25` through `2026-12-22`; partial early-morning rows on `2026-12-23` are excluded).*
 
-1. **Bus bunching far exceeds rail:** Weighted across `21,473` valid headways in `3,819` reported route-direction-hours, buses record `8.39%` bunching and `15.83%` gapping (`15,691` valid headways), compared with `1.30%` bunching and `16.33%` gapping on light rail (`2,841` valid headways) and `0.07%` bunching and `10.06%` gapping on heavy-rail subway (`2,941` valid headways).
-2. **High-volume bus corridors concentrate instability:** Among routes with `>= 300` valid headways in reported hours, Bus `16` (`16.08%`, `398` hw), `32` (`13.83%`, `788` hw), `66` (`13.71%`, `671` hw), and `1` (`11.96%`, `602` hw) show the highest bunching rates, while `Blue` (`0.00%`, `921` hw), `Mattapan` (`0.00%`, `741` hw), `Orange` (`0.08%`, `1,187` hw; `80.98%` on-time), `Red` (`0.12%`, `833` hw), and Bus `71` (`1.21%`, `495` hw; `70.50%` on-time) remain steady.
-3. **PM peak congestion doubles bus bunching:** In `America/New_York` service hours, bus bunching rises from `4.81%` in late morning (`10` to `12`, `2,661` valid headways; `10.86%` gapping) and `4.47%` in the evening (`20` to `23`, `2,216` valid headways; `66.37%` on-time) to `10.99%` during the `14` to `17` school and PM peak (`7,186` valid headways; `18.68%` gapping, `53.45%` on-time).
-4. **Systemwide schedule adherence stands at 56.62% on-time:** Over `437,300` valid adherence observations (`-60 s` to `+300 s` on-time band), `56.62%` (`247,578`) are on time, `25.86%` (`113,078`) late, and `17.53%` (`76,644`) early, with a median deviation of `+113.0 s` (`p90` `+602.0 s`). By mode, subway averages `64.86%` on-time (`64,100` obs), bus `57.92%` (`294,400` obs), and light rail `45.02%` (`78,800` obs; `36.72%` early, median `+22.0 s`).
-5. **Surface street-running links crawl below 8 km/h:** Among segments with `>= 200` valid traversals, the slowest links are `Green-E` dir `0` Brigham Circle to Fenwood Rd (`131 m`, `386` obs, `6.42 km/h` `p50` / `4.83 km/h` `p10`), `Green-E` dir `0` Northeastern to MFA (`423 m`, `257` obs, `7.05 km/h` `p50`), Bus `66` dir `1` Huntington Ave opp Fenwood Rd to Tremont St @ Columbus Ave (`957 m`, `464` obs, `7.65 km/h` `p50` / `3.97 km/h` `p10`), and Bus `23` dir `0` Nubian to Warren St @ Dabney Pl (`629 m`, `468` obs, `8.06 km/h` `p50`); for fastest grade-separated comparison, `Orange` dir `0` Malden Center to Wellington (`2,812 m`, `674` obs) reaches `58.87 km/h` (`p10` `55.63 km/h`).
+1. **Bus bunching dominates rail:** Weighted across `65,446` valid headways in `11,839` reported route-direction-hours, buses record `8.35%` bunching and `16.10%` gapping (`48,543` hw), compared with `1.83%` bunching and `16.95%` gapping on light rail (`9,352` hw) and `0.09%` bunching and `11.63%` gapping on heavy-rail subway (`7,551` hw).
+2. **A small set of high-volume bus routes drives bunching:** Among routes with `>= 400` valid headways in reported hours, Bus `16` (`14.62%`, `1,320` hw), `39` (`12.87%`, `1,826` hw), `32` (`12.19%`, `2,437` hw), `66` (`12.12%`, `2,047` hw), `116` (`11.21%`, `1,972` hw), and `1` (`11.00%`, `1,845` hw) post the highest bunching rates. `Blue` (`0.00%`, `1,128` hw), `Orange` (`0.08%`, `3,644` hw, `76.91%` on-time), and `Red` (`0.14%`, `2,779` hw) stay consistent.
+3. **PM peak congestion doubles bus bunching:** In `America/New_York` service hours, bus bunching climbs from `5.53%` in late morning (`10` to `12`, `7,725` hw; `11.79%` gapping, `61.51%` on-time) and `4.45%` in the evening (`20` to `23`, `7,544` hw; `10.84%` gapping, `64.58%` on-time) to `12.13%` during the `14` to `17` school and PM peak (`15,896` hw; `20.19%` gapping, `51.26%` on-time). AM peak (`07` to `09`, `4,853` hw) sits in between at `6.90%` bunching and `64.64%` on-time.
+4. **Systemwide schedule adherence stands at 57.94% on-time:** Across `1,128,192` valid adherence observations (`-60 s` to `+300 s` band), `57.94%` (`653,625`) are on time, `25.00%` late, and `17.06%` early, with a median deviation of `+111.0 s` (`p90` `+595.0 s`). By mode, subway reaches `65.71%` on-time (`150,099` obs), bus `59.78%` (`760,212` obs), and light rail `46.13%` (`217,881` obs; `37.55%` early, median `+14.0 s`).
+5. **Surface street-running links crawl below 8 km/h:** Among segments with `>= 300` valid traversals, the slowest links are `Green-E` dir `0` Brigham Circle to Fenwood Road (`131 m`, `1,140` obs, `6.61 km/h` `p50` / `4.85 km/h` `p10`), `Green-E` dir `0` Northeastern University to Museum of Fine Arts (`423 m`, `797` obs, `7.25 km/h` `p50`), Bus `24` dir `0` Mattapan to River St @ Cummings Hwy (`429 m`, `339` obs, `7.39 km/h` `p50`), and Bus `30` dir `1` Cummins Hwy @ American Legion Hwy to Cummins Hwy @ Hyde Park Ave (`254 m`, `346` obs, `7.63 km/h` `p50`). For grade-separated comparison, `Orange` dir `0` Malden Center to Wellington (`2,812 m`, `1,811` obs) averages `58.87 km/h` `p50` (`p10` `55.63 km/h`).
 
-## Limitations & Known Warnings (as of 2026-12-15)
+## Operational Takeaways
 
-1. **Mac sleep gaps:** Collection runs on a personal Mac under `launchd` with `caffeinate -i`; closing the lid stops polling. On `2026-12-14` UTC, hours 00 to 17 recorded 0% to 37% coverage, while hours 20 to 21 reached `120/120` (100% silver) for `VehiclePositions` and `12/12` (100% silver) for `TripUpdates`.
-2. **Manual mart export and S3 publish:** Dagster runs `silver`, `static`, and `dbt` on schedule, while `mbta-export-marts` and S3 sync for GitHub Pages remain manual until automated (see issue #31).
-3. **Dry-run retention:** `mbta-prune` runs daily in dry-run mode (`--apply` is not enabled yet).
-4. **Known data-quality warnings:** The 20-day cold build reports `WARN=5`, including 91 backward crossings with `valid` status and 14 trip-start-date ambiguity reports across 11 vehicle/trip/date combinations in shadow validation.
-5. **28-day findings window in progress:** Track D findings below reflect 21 of 28 days collected (`2026-11-25` to `2026-12-15`) and will be refreshed once the 28-day window closes.
+- **Target PM peak headway control first:** Buses run `12.13%` bunched between `14:00` and `17:00`, more than double the late-morning and evening rates. Dispatch holding and active spacing on Routes `16`, `39`, `32`, `66`, `116`, and `1` would reach the largest share of unstable trips.
+- **Curb early running on light rail:** Over a third (`37.55%`) of valid light-rail observations arrive more than `60 s` early, dragging on-time adherence down to `46.13%`. Recalibrating timetable slack or holding early departures at terminal and mid-line timepoints fixes a larger slice of misses than chasing late trips alone.
+- **Prioritize signal priority and curb fixes on street-running links:** `Green-E` segments along Huntington Ave (`6.61` to `7.25 km/h` `p50`) and short Mattapan feeder segments (`7.39` to `7.63 km/h`) run far below the `58.87 km/h` benchmark on grade-separated `Orange` track. Transit signal priority and stop-spacing reviews offer more upside there than adding fleet hours.
+- **Evaluate high-frequency rail by headway:** `Blue` (`0.00%` bunching), `Orange` (`0.08%`), and `Red` (`0.14%`) keep even spacing even when timetable adherence sits at `55%` to `77%`, because riders care about the wait gap between trains more than a published clock time.
+
+## Limitations & Known Warnings (as of 2026-12-23)
+
+1. **Mac sleep gaps:** Collection ran on a personal Mac under `launchd` with `caffeinate -i`; closing the lid stopped polling and left overnight or early-morning gaps, which are flagged in coverage marts and excluded from reported headway hours below the `90%` floor.
+2. **Closed local collection:** The 28-day window ended on `2026-12-22`, all local `launchd` agents are unloaded, and the daily cron in `deploy-dashboard.yml` is paused so GitHub Pages keeps serving the final snapshot without tripping its 3-day freshness gate (`MBTA_MARTS_MAX_AGE_DAYS: "3"`). Manual `workflow_dispatch` and `push` deploys remain active.
+3. **Optional automated S3 publishing:** Dagster materializes `exported_marts` automatically after each `dbt_daily_job` and writes `marts_manifest.json` atomically. Syncing to S3 from Dagster stays opt-in via `MBTA_S3_MARTS_URI`.
+4. **Dry-run retention:** `mbta-prune` ran daily in dry-run mode during the collection window (`--apply` was not enabled), preserving raw bronze archives on disk.
+5. **Accepted data-quality warnings (`WARN=4`):** The final 28-day `dbt_daily_job` finished with `PASS=327 WARN=4 ERROR=0`: `assert_silver_row_volume` (`37` low-volume hours from Mac sleep gaps), `stg_vehicle_positions_clamped_per_hour` (`256` hourly counts of clamped vehicle timestamps), `assert_feed_coverage` (`17` partial feed hours), and `assert_crossings_monotonic` (`327` non-monotonic crossing pairs flagged and isolated from downstream metrics).
 
 ## Quick Start
 
