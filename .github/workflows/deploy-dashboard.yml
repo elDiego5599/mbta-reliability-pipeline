@@ -1,13 +1,12 @@
 name: Deploy Dashboard to GitHub Pages
 
+# Daily scheduled builds are paused after the 28-day local collection closed.
 on:
   push:
     branches: [main]
     paths:
       - "dashboard/**"
       - ".github/workflows/deploy-dashboard.yml"
-  schedule:
-    - cron: "30 10 * * *"
   workflow_dispatch:
 
 permissions: {}
